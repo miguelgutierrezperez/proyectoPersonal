@@ -1,0 +1,26 @@
+name: Compilar Kate y Migue PS2
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "main", "master" ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: ps2dev/ps2dev:latest
+    steps:
+      - name: Descargar codigo
+        uses: actions/checkout@v4
+
+      - name: Compilar ELF
+        run: |
+          make clean || true
+          make
+
+      - name: Subir KATEMIGUE.ELF
+        uses: actions/upload-artifact@v4
+        with:
+          name: KATEMIGUE-ELF
+          path: KATEMIGUE.ELF
