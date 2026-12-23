@@ -584,9 +584,14 @@ static void draw_corazon(float x, float y, float s, u64 col) {
 static void render_juego(void) {
     const InfoNivel *info = &NIVELES[numero];
     // Cielo
-    gsKit_prim_sprite_gouraud(gsGlobal, 0, 0, SCR_W, SCR_H, 0,
+   gsKit_prim_quad_goraud(gsGlobal,
+        0,     0,
+        SCR_W, 0,
+        0,     SCR_H,
+        SCR_W, SCR_H,
+        0,
         rgb_col(info->cieloArriba, 0x80), rgb_col(info->cieloArriba, 0x80),
-        rgb_col(info->cieloAbajo, 0x80),  rgb_col(info->cieloAbajo, 0x80));
+        rgb_col(info->cieloAbajo,  0x80), rgb_col(info->cieloAbajo,  0x80));
 
     // Controles / banderines
     for (int i = 0; i < n_controles; i++) {
