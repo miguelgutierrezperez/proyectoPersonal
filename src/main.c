@@ -584,7 +584,7 @@ static void draw_corazon(float x, float y, float s, u64 col) {
 static void render_juego(void) {
     const InfoNivel *info = &NIVELES[numero];
     // Cielo
-   gsKit_prim_quad_goraud(gsGlobal,
+   gsKit_prim_quad_gouraud(gsGlobal,
         0,     0,
         SCR_W, 0,
         0,     SCR_H,
