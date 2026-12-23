@@ -703,7 +703,12 @@ static void render_juego(void) {
 }
 
 static void render_interfaz(void) {
-    gsKit_prim_sprite_gouraud(gsGlobal, 0, 0, SCR_W, SCR_H, 0,
+    gsKit_prim_quad_gouraud(gsGlobal,
+        0,     0,
+        SCR_W, 0,
+        0,     SCR_H,
+        SCR_W, SCR_H,
+        0,
         rgb_col(0x6C6FB5, 0x80), rgb_col(0x6C6FB5, 0x80),
         rgb_col(0xF5AFC0, 0x80), rgb_col(0xF5AFC0, 0x80));
 
