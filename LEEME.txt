@@ -1,0 +1,48 @@
+PROYECTO: Kate y Migue (Port PS2 con ps2dev + GitHub Actions)
+=============================================================
+
+PASO 1: Subir a GitHub y compilar el .ELF
+1. Crea un repositorio nuevo en GitHub (puede ser privado) llamado KateYMigue-PS2.
+2. Sube el contenido de esta carpeta (incluyendo la carpeta oculta .github/workflows/build.yml).
+   - Tip: En GitHub puedes usar "Add file" -> "Upload files". Si no te deja arrastrar .github,
+     crea el archivo manualmente con "Create new file" y pon de ruta: .github/workflows/build.yml
+3. Ve a la pestana "Actions" de tu repositorio.
+4. Si no arranca solo, elige "Compilar Kate y Migue PS2" y pulsa "Run workflow".
+5. Cuando salga el check verde, entra a la ejecucion y descarga el artefacto "KATEMIGUE-ELF".
+6. Descomprimelo para obtener KATEMIGUE.ELF.
+
+PASO 2: Preparar la memoria USB
+1. Formatea tu USB en FAT32 (esquema MBR).
+2. Crea la carpeta KATEMIGUE en la raiz de la USB.
+3. Dentro de KATEMIGUE/ copia:
+   - KATEMIGUE.ELF
+   - La carpeta recursos/ que viene en recursos_ps2.zip (imagenes ya optimizadas).
+
+Estructura final en la USB:
+  mass:/KATEMIGUE/KATEMIGUE.ELF
+  mass:/KATEMIGUE/recursos/fondo_menu.png
+  mass:/KATEMIGUE/recursos/fondo_niveles.png
+  mass:/KATEMIGUE/recursos/fondo_tienda.png
+  mass:/KATEMIGUE/recursos/fondo_album.png
+  mass:/KATEMIGUE/recursos/personajes/migue_sprites.png
+  mass:/KATEMIGUE/recursos/personajes/kate_sprites.png
+  mass:/KATEMIGUE/recursos/recuerdos/nivel1.png ... nivel11.png
+  mass:/KATEMIGUE/recursos/tienda/item1.png ... item6.png
+
+PASO 3: Jugar en tu PS2 chipeada
+1. Conecta la USB a la PS2.
+2. Abre wLaunchELF / uLaunchELF (en chips Matrix suele abrirse manteniendo R1 al encender).
+3. Entra a FileBrowser -> mass:/ -> KATEMIGUE/.
+4. Selecciona KATEMIGUE.ELF y presiona Circulo (o X, segun tu configuracion).
+
+CONTROLES (DualShock 2):
+- En menus: Cruceta Arriba/Abajo, X = Confirmar, Circulo/Triangulo = Volver al menu
+- En juego:
+  * Migue (Puerto 1): Cruceta Izq/Der = Moverse, X = Saltar, R1 o Cuadrado = Beso
+  * Kate  (Puerto 2): Cruceta Izq/Der = Moverse, X = Saltar, R1 o Cuadrado = Beso
+  * En modo 1 jugador basta el Puerto 1.
+  * Start = Volver al menu principal.
+
+GUARDADO:
+- El progreso (corazones, niveles superados, items comprados) se guarda en:
+  mass:/KATEMIGUE/save.dat
