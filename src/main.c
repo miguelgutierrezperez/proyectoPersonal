@@ -3,9 +3,11 @@
 #include <sifrpc.h>
 #include <loadfile.h>
 #include <libpad.h>
+#include <audsrv.h>
 #include <dmaKit.h>
 #include <gsKit.h>
 #include <gsToolkit.h>
+#include <unistd.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -28,7 +30,12 @@
 #define MAX_ENEM  128
 #define MAX_CHISP 64
 
-#define SAVE_PATH "mass:/KATEMIGUE/save.dat"
+#define SPRITE_FRAMES 10
+
+#define SAVE_PATH   "mass:/KATEMIGUE/save.dat"
+#define ASSETS_PATH "mass:/KATEMIGUE/recursos"
+#define MUSIC_MENU  ASSETS_PATH "/musica/amor.wav"
+#define MUSIC_GAME  ASSETS_PATH "/musica/luna.wav"
 
 typedef enum {
     P_MENU,
@@ -78,6 +85,92 @@ static u64 rgb_col(unsigned int hex, u64 a) {
 
 static int rects_hit(float ax, float ay, float aw, float ah, float bx, float by, float bw, float bh) {
     return (ax < bx + bw) && (ax + aw > bx) && (ay < by + bh) && (ay + ah > by);
+}
+
+// ---------- Audio WAV en streaming (audsrv) ----------
+static FILE *wav_file = NULL;
+static long wav_data_offset = 44;
+static int audio_ready = 0;
+static char current_track[256] = "";
+static char wav_buf[8192];
+
+static void audio_init(void) {
+    SifLoadModule("rom0:LIBSD", 0, NULL);
+    SifLoadModule("mass:/KATEMIGUE/audsrv.irx", 0, NULL);
+    if (audsrv_init() == 0) {
+        audsrv_set_volume(MAX_VOLUME);
+        audio_ready = 1;
+    }
+}
+
+static void audio_stop(void) {
+    if (wav_file) {
+        fclose(wav_file);
+        wav_file = NULL;
+    }
+    current_track[0] = '\0';
+}
+
+static void audio_play_wav(const char *path) {
+    if (!audio_ready) return;
+    if (strcmp(current_track, path) == 0 && wav_file != NULL) return;
+
+    audio_stop();
+    FILE *f = fopen(path, "rb");
+    if (!f) return;
+
+    unsigned char hdr[44];
+    if (fread(hdr, 1, 44, f) != 44) {
+        fclose(f);
+        return;
+    }
+    // Verifica "RIFF" y "WAVE"
+    if (memcmp(hdr, "RIFF", 4) != 0 || memcmp(hdr + 8, "WAVE", 4) != 0) {
+        fclose(f);
+        return;
+    }
+
+    int channels = hdr[22] | (hdr[23] << 8);
+    int sample_rate = hdr[24] | (hdr[25] << 8) | (hdr[26] << 16) | (hdr[27] << 24);
+    int bits = hdr[34] | (hdr[35] << 8);
+
+    // Buscar chunk "data" por si hay metadatos extra
+    fseek(f, 12, SEEK_SET);
+    unsigned char chdr[8];
+    wav_data_offset = 44;
+    while (fread(chdr, 1, 8, f) == 8) {
+        unsigned int csize = chdr[4] | (chdr[5] << 8) | (chdr[6] << 16) | (chdr[7] << 24);
+        if (memcmp(chdr, "data", 4) == 0) {
+            wav_data_offset = ftell(f);
+            break;
+        }
+        fseek(f, csize, SEEK_CUR);
+    }
+    fseek(f, wav_data_offset, SEEK_SET);
+
+    struct audsrv_fmt_t fmt;
+    fmt.bits = (bits == 8 || bits == 16) ? bits : 16;
+    fmt.freq = (sample_rate > 0) ? sample_rate : 44100;
+    fmt.channels = (channels == 1 || channels == 2) ? channels : 2;
+    audsrv_set_format(&fmt);
+
+    wav_file = f;
+    strncpy(current_track, path, sizeof(current_track) - 1);
+}
+
+static void audio_update(void) {
+    if (!audio_ready || !wav_file) return;
+    int avail = audsrv_available();
+    if (avail >= (int)sizeof(wav_buf)) {
+        size_t n = fread(wav_buf, 1, sizeof(wav_buf), wav_file);
+        if (n == 0) {
+            fseek(wav_file, wav_data_offset, SEEK_SET);
+            n = fread(wav_buf, 1, sizeof(wav_buf), wav_file);
+        }
+        if (n > 0) {
+            audsrv_play_audio(wav_buf, (int)n);
+        }
+    }
 }
 
 // ---------- Guardado ----------
@@ -134,6 +227,70 @@ static void read_pads(void) {
             pad_now[p] = 0;
         }
         pad_trig[p] = pad_now[p] & ~pad_prev[p];
+    }
+}
+
+// ---------- Texturas (gsKit) ----------
+static GSGLOBAL *gsGlobal = NULL;
+static GSFONTM *gsFontM = NULL;
+
+static GSTEXTURE tex_kate, tex_migue, tex_bg, tex_ver;
+static int has_kate = 0, has_migue = 0, has_bg = 0, has_ver = 0;
+static u32 vram_dynamic_base = 0;
+static char loaded_bg_path[256] = "";
+static char loaded_ver_path[256] = "";
+
+static void free_tex_mem(GSTEXTURE *t) {
+    if (t->Mem) {
+        free(t->Mem);
+        t->Mem = NULL;
+    }
+    if (t->Clut) {
+        free(t->Clut);
+        t->Clut = NULL;
+    }
+}
+
+static int load_tex_static(GSTEXTURE *t, const char *path) {
+    memset(t, 0, sizeof(GSTEXTURE));
+    t->Filter = GS_FILTER_NEAREST;
+    if (gsKit_texture_png(gsGlobal, t, (char *)path) == 0) {
+        return 1;
+    }
+    return 0;
+}
+
+static void reload_dynamic_textures(const char *bg_path, const char *ver_path) {
+    int need_bg = (bg_path && strcmp(loaded_bg_path, bg_path) != 0);
+    int need_ver = (ver_path && strcmp(loaded_ver_path, ver_path) != 0);
+    if (!need_bg && !need_ver) return;
+
+    // Reinicia el puntero dinámico de VRAM para no desbordar los 4 MB de la PS2
+    if (vram_dynamic_base > 0) {
+        gsGlobal->CurrentPointer = vram_dynamic_base;
+    }
+    free_tex_mem(&tex_bg);
+    free_tex_mem(&tex_ver);
+    has_bg = 0;
+    has_ver = 0;
+    loaded_bg_path[0] = '\0';
+    loaded_ver_path[0] = '\0';
+
+    if (bg_path) {
+        memset(&tex_bg, 0, sizeof(GSTEXTURE));
+        tex_bg.Filter = GS_FILTER_LINEAR;
+        if (gsKit_texture_png(gsGlobal, &tex_bg, (char *)bg_path) == 0) {
+            has_bg = 1;
+            strncpy(loaded_bg_path, bg_path, sizeof(loaded_bg_path) - 1);
+        }
+    }
+    if (ver_path) {
+        memset(&tex_ver, 0, sizeof(GSTEXTURE));
+        tex_ver.Filter = GS_FILTER_LINEAR;
+        if (gsKit_texture_png(gsGlobal, &tex_ver, (char *)ver_path) == 0) {
+            has_ver = 1;
+            strncpy(loaded_ver_path, ver_path, sizeof(loaded_ver_path) - 1);
+        }
     }
 }
 
@@ -259,10 +416,8 @@ static int punto = 60, tiempo = 0, tiempo_max = 1, dura_msg = 0, tiempo_beso = 0
 static char mensaje[128] = "";
 static char aviso[128] = "";
 static char ver_titulo[128] = "";
+static char ver_img_path[256] = "";
 static Chispa chispas[MAX_CHISP];
-
-static GSGLOBAL *gsGlobal = NULL;
-static GSFONTM *gsFontM = NULL;
 
 static void spawn_chispas(float cx, float cy) {
     int count = 0;
@@ -310,7 +465,6 @@ static void mover_jugador(Jugador *j, int dir, int quiere_saltar) {
     j->y += j->vy;
     j->enSuelo = 0;
 
-    // Solidos
     for (int i = 0; i < n_solidos; i++) {
         Rect *r = &solidos[i];
         if (j->vy >= 0 && base <= r->y + 0.5f && j->y + 76.0f >= r->y && j->x + 40 > r->x && j->x < r->x + r->w) {
@@ -319,7 +473,6 @@ static void mover_jugador(Jugador *j, int dir, int quiere_saltar) {
             j->enSuelo = 1;
         }
     }
-    // Plataformas
     for (int i = 0; i < n_plat; i++) {
         Rect *r = &plataformas[i];
         if (j->vy >= 0 && base <= r->y + 0.5f && j->y + 76.0f >= r->y && j->x + 40 > r->x && j->x < r->x + r->w) {
@@ -328,7 +481,6 @@ static void mover_jugador(Jugador *j, int dir, int quiere_saltar) {
             j->enSuelo = 1;
         }
     }
-    // Moviles
     for (int i = 0; i < n_moviles; i++) {
         Rect *r = &moviles[i];
         if (j->vy >= 0 && base <= r->y + 0.5f && j->y + 76.0f >= r->y && j->x + 40 > r->x && j->x < r->x + r->w) {
@@ -336,6 +488,25 @@ static void mover_jugador(Jugador *j, int dir, int quiere_saltar) {
             j->vy = 0;
             j->enSuelo = 1;
         }
+    }
+}
+
+static void actualizar_recursos_pantalla(Pantalla p) {
+    if (p == P_JUEGO) {
+        audio_play_wav(MUSIC_GAME);
+        return;
+    }
+    audio_play_wav(MUSIC_MENU);
+    if (p == P_MENU || p == P_PERSONAJE) {
+        reload_dynamic_textures(ASSETS_PATH "/fondo_menu.png", NULL);
+    } else if (p == P_MAPA) {
+        reload_dynamic_textures(ASSETS_PATH "/fondo_niveles.png", NULL);
+    } else if (p == P_TIENDA) {
+        reload_dynamic_textures(ASSETS_PATH "/fondo_tienda.png", NULL);
+    } else if (p == P_ALBUM) {
+        reload_dynamic_textures(ASSETS_PATH "/fondo_album.png", NULL);
+    } else if (p == P_VER) {
+        reload_dynamic_textures(NULL, ver_img_path[0] ? ver_img_path : NULL);
     }
 }
 
@@ -347,6 +518,7 @@ static void ir_pantalla(Pantalla p) {
     } else {
         sel = 0;
     }
+    actualizar_recursos_pantalla(p);
 }
 
 static void empezar_nivel(int i) {
@@ -431,6 +603,7 @@ static void update_menu(void) {
         case P_ALBUM:
             if (sel < save_data.superados) {
                 strcpy(ver_titulo, RECUERDOS[sel]);
+                sprintf(ver_img_path, "%s/recuerdos/nivel%d.png", ASSETS_PATH, sel + 1);
                 volver_p = P_ALBUM;
                 ir_pantalla(P_VER);
             }
@@ -438,6 +611,7 @@ static void update_menu(void) {
         case P_TIENDA:
             if (save_data.comprado[sel]) {
                 strcpy(ver_titulo, TIENDA[sel]);
+                sprintf(ver_img_path, "%s/tienda/item%d.png", ASSETS_PATH, sel + 1);
                 volver_p = P_TIENDA;
                 ir_pantalla(P_VER);
             } else if (save_data.corazones >= PRECIOS[sel]) {
@@ -445,6 +619,7 @@ static void update_menu(void) {
                 save_data.comprado[sel] = 1;
                 guardar_save();
                 strcpy(ver_titulo, TIENDA[sel]);
+                sprintf(ver_img_path, "%s/tienda/item%d.png", ASSETS_PATH, sel + 1);
                 volver_p = P_TIENDA;
                 ir_pantalla(P_VER);
             } else {
@@ -562,6 +737,7 @@ static void update_juego(void) {
         }
         guardar_save();
         strcpy(ver_titulo, RECUERDOS[numero]);
+        sprintf(ver_img_path, "%s/recuerdos/nivel%d.png", ASSETS_PATH, numero + 1);
         volver_p = (numero == NUM_NIVELES - 1) ? P_MENU : P_MAPA;
         ir_pantalla(P_VER);
     }
@@ -581,10 +757,51 @@ static void draw_corazon(float x, float y, float s, u64 col) {
     draw_rect(x + s * 0.2f, y + s * 0.55f, s * 0.6f, s * 0.35f, col);
 }
 
+static void draw_tex_fit(GSTEXTURE *t, float x, float y, float w, float h) {
+    u64 neutral = GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0x00);
+    gsKit_prim_sprite_texture(gsGlobal, t,
+        x * SX, y * SY, 0.0f, 0.0f,
+        (x + w) * SX, (y + h) * SY, (float)t->Width, (float)t->Height,
+        1, neutral);
+}
+
+static void draw_jugador_sprite(const Jugador *j, float jx) {
+    GSTEXTURE *t = (j == &kate) ? &tex_kate : &tex_migue;
+    int has = (j == &kate) ? has_kate : has_migue;
+    if (!has) {
+        u64 pcol = (j == &migue) ? rgb_col(0x3B82F6, 0x80) : rgb_col(0xEC4899, 0x80);
+        draw_rect(jx, j->y, 40, 76, pcol);
+        draw_rect(jx + 8, j->y + 12, 24, 18, rgb_col(0xFFE0C8, 0x80));
+        return;
+    }
+
+    int frame = 0;
+    if (j->andando) {
+        frame = ((int)(j->paso * 0.12f)) % SPRITE_FRAMES;
+    }
+    float fw = (float)t->Width / (float)SPRITE_FRAMES;
+    float u1 = frame * fw;
+    float u2 = u1 + fw;
+    if (j->mirandoIzq) {
+        float tmp = u1; u1 = u2; u2 = tmp;
+    }
+
+    // Dibuja el personaje un poco mas ancho/alto para que se luzca el sprite
+    float draw_w = 56.0f;
+    float draw_h = 80.0f;
+    float draw_x = jx - (draw_w - 40.0f) * 0.5f;
+    float draw_y = j->y - (draw_h - 76.0f);
+
+    u64 neutral = GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0x00);
+    gsKit_prim_sprite_texture(gsGlobal, t,
+        draw_x * SX, draw_y * SY, u1, 0.0f,
+        (draw_x + draw_w) * SX, (draw_y + draw_h) * SY, u2, (float)t->Height,
+        1, neutral);
+}
+
 static void render_juego(void) {
     const InfoNivel *info = &NIVELES[numero];
-    // Cielo
-   gsKit_prim_quad_gouraud(gsGlobal,
+    gsKit_prim_quad_gouraud(gsGlobal,
         0,     0,
         SCR_W, 0,
         0,     SCR_H,
@@ -668,18 +885,16 @@ static void render_juego(void) {
         Jugador *j = activos[i];
         if (j->invulnerable > 0 && ((j->invulnerable / 6) % 2 == 1)) continue;
         float jx = j->x - cam;
-        u64 pcol = (j == &migue) ? rgb_col(0x3B82F6, 0x80) : rgb_col(0xEC4899, 0x80);
-        draw_rect(jx, j->y, 40, 76, pcol);
-        draw_rect(jx + 8, j->y + 12, 24, 18, rgb_col(0xFFE0C8, 0x80));
-        draw_text(jx - 6, j->y - 24, 0.5f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), j->nombre);
+        draw_jugador_sprite(j, jx);
+        draw_text(jx - 6, j->y - 26, 0.5f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), j->nombre);
     }
 
-    // HUD
+    // HUD (Tiempo movido a x=670 para evitar que se corte en el borde derecho de la TV)
     char buf[64];
     sprintf(buf, "%s", NIVELES[numero].nombre);
-    draw_text(410, 18, 0.7f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), buf);
+    draw_text(400, 18, 0.7f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), buf);
     sprintf(buf, "Tiempo: %ds", (tiempo + 59) / 60);
-    draw_text(740, 18, 0.6f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), buf);
+    draw_text(670, 18, 0.6f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), buf);
 
     for (int i = 0; i < n_activos; i++) {
         Jugador *j = activos[i];
@@ -703,19 +918,27 @@ static void render_juego(void) {
 }
 
 static void render_interfaz(void) {
-    gsKit_prim_quad_gouraud(gsGlobal,
-        0,     0,
-        SCR_W, 0,
-        0,     SCR_H,
-        SCR_W, SCR_H,
-        0,
-        rgb_col(0x6C6FB5, 0x80), rgb_col(0x6C6FB5, 0x80),
-        rgb_col(0xF5AFC0, 0x80), rgb_col(0xF5AFC0, 0x80));
+    if (has_bg) {
+        draw_tex_fit(&tex_bg, 0, 0, BASE_W, BASE_H);
+    } else {
+        gsKit_prim_quad_gouraud(gsGlobal,
+            0,     0,
+            SCR_W, 0,
+            0,     SCR_H,
+            SCR_W, SCR_H,
+            0,
+            rgb_col(0x6C6FB5, 0x80), rgb_col(0x6C6FB5, 0x80),
+            rgb_col(0xF5AFC0, 0x80), rgb_col(0xF5AFC0, 0x80));
+    }
 
     if (pantalla == P_VER) {
         draw_text(300, 60, 0.9f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), ver_titulo);
-        draw_rect(200, 120, 560, 320, GS_SETREG_RGBAQ(255, 255, 255, 0x60, 0));
-        draw_corazon(440, 220, 80, rgb_col(0xFF5D8F, 0x80));
+        if (has_ver) {
+            draw_tex_fit(&tex_ver, 200, 110, 560, 340);
+        } else {
+            draw_rect(200, 120, 560, 320, GS_SETREG_RGBAQ(255, 255, 255, 0x60, 0));
+            draw_corazon(440, 220, 80, rgb_col(0xFF5D8F, 0x80));
+        }
         draw_text(310, 470, 0.6f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), "Presiona X para continuar");
         return;
     }
@@ -731,7 +954,7 @@ static void render_interfaz(void) {
     char buf[96];
     for (int i = 0; i < n; i++) {
         float y = (float)(105 + i * paso);
-        u64 bg = (i == sel) ? GS_SETREG_RGBAQ(255, 255, 255, 0x75, 0) : GS_SETREG_RGBAQ(255, 255, 255, 0x25, 0);
+        u64 bg = (i == sel) ? GS_SETREG_RGBAQ(255, 255, 255, 0x75, 0) : GS_SETREG_RGBAQ(0, 0, 0, 0x35, 0);
         u64 fg = (i == sel) ? rgb_col(0x55407A, 0x80) : GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0);
         draw_rect(240, y, 480, (float)(paso - 6), bg);
 
@@ -760,6 +983,10 @@ static void render_interfaz(void) {
 int main(int argc, char *argv[]) {
     SifInitRpc(0);
     init_pads();
+    audio_init();
+
+    // Espera breve para que mass:/ esté listo cuando se lanza desde OPL
+    sleep(1);
     cargar_save();
 
     gsGlobal = gsKit_init_global();
@@ -774,6 +1001,7 @@ int main(int argc, char *argv[]) {
     gsGlobal->PSMZ = GS_PSMZ_16S;
     gsGlobal->DoubleBuffering = GS_SETTING_ON;
     gsGlobal->ZBuffering = GS_SETTING_OFF;
+    gsGlobal->PrimAlphaEnable = GS_SETTING_ON;
 
     dmaKit_init(D_CTRL_RELE_OFF, D_CTRL_MFD_OFF, D_CTRL_STS_UNSPEC,
                 D_CTRL_STD_OFF, D_CTRL_RCYC_8, 1 << DMA_CHANNEL_GIF);
@@ -782,8 +1010,18 @@ int main(int argc, char *argv[]) {
     gsKit_init_screen(gsGlobal);
     gsKit_fontm_upload(gsGlobal, gsFontM);
     gsKit_mode_switch(gsGlobal, GS_ONESHOT);
+    gsKit_set_primalpha(gsGlobal, GS_SETREG_ALPHA(0, 1, 0, 1, 0), 0);
+
+    // Carga permanente de los sprites de Kate y Migue
+    has_kate  = load_tex_static(&tex_kate,  ASSETS_PATH "/personajes/kate_sprites.png");
+    has_migue = load_tex_static(&tex_migue, ASSETS_PATH "/personajes/migue_sprites.png");
+    vram_dynamic_base = gsGlobal->CurrentPointer;
+
+    // Carga inicial de fondo de menu y musica
+    actualizar_recursos_pantalla(P_MENU);
 
     while (1) {
+        audio_update();
         read_pads();
         if (pantalla == P_JUEGO) update_juego();
         else update_menu();
