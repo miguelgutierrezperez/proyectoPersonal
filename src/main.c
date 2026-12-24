@@ -833,14 +833,20 @@ static void draw_jugador_sprite(const Jugador *j, float jx) {
     float draw_x = jx - (draw_w - 40.0f) * 0.5f;
     float draw_y = j->y - (draw_h - 76.0f);
 
+    gsKit_set_primalpha(gsGlobal, GS_SETREG_ALPHA(0, 1, 0, 1, 0), 0);
+    gsGlobal->Test->ATST = 0x04; // GS_ATST_GREATER
+    gsGlobal->Test->AREF = 0x10;
     gsKit_set_test(gsGlobal, GS_ATEST_ON);
+
     u64 neutral = GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0x00);
     gsKit_prim_sprite_texture(gsGlobal, t,
         draw_x * SX, draw_y * SY, u1, 0.0f,
         (draw_x + draw_w) * SX, (draw_y + draw_h) * SY, u2, (float)t->Height,
         1, neutral);
+
+    gsGlobal->Test->ATST = 0x01; // siempre pasar
+    gsGlobal->Test->AREF = 0x00;
     gsKit_set_test(gsGlobal, GS_ATEST_OFF);
-}
 
 static void render_juego(void) {
     const InfoNivel *info = &NIVELES[numero];
@@ -1070,7 +1076,9 @@ int main(int argc, char *argv[]) {
         if (pantalla == P_JUEGO) update_juego();
         else update_menu();
 
-        gsKit_clear(gsGlobal, GS_SETREG_RGBAQ(0x00, 0x00, 0x00, 0x00, 0x00));
+        gsKit_mode_switch(gsGlobal, GS_ONESHOT);
+        gsKit_queue_reset(gsGlobal->Os_Queue);
+        gsKit_clear(gsGlobal, GS_SETREG_RGBAQ(0x00, 0x00, 0x00, 0x80, 0x00));
         if (pantalla == P_JUEGO) render_juego();
         else render_interfaz();
 
