@@ -1081,7 +1081,95 @@ static void render_juego(void) {
         draw_rect(nx, j->y - 30, nw, 22, GS_SETREG_RGBAQ(15, 23, 42, 0x55, 0));
         draw_text(nx + 8, j->y - 26, 0.5f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), j->nombre);
     }
+
+    // HUD (Tiempo movido a x=670 para evitar que se corte en el borde derecho de la TV)
+    char buf[64];
+    sprintf(buf, "%s", NIVELES[numero].nombre);
+    draw_text(400, 18, 0.7f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), buf);
+    sprintf(buf, "Tiempo: %ds", (tiempo + 59) / 60);
+    draw_text(670, 18, 0.6f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), buf);
+
+    for (int i = 0; i < n_activos; i++) {
+        Jugador *j = activos[i];
+        float hy = (float)(52 + i * 28);
+        draw_rect(14, hy, 150, 22, GS_SETREG_RGBAQ(0, 0, 0, 0x45, 0));
+        draw_text(22, hy + 2, 0.5f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), j->nombre);
+        for (int v = 0; v < j->vidas; v++) {
+            draw_corazon(88.0f + v * 20.0f, hy + 3, 14, rgb_col(0xFF5D8F, 0x80));
+        }
+    }
+
+    if (tiempo_beso > 0) {
+        float bx = (migue.x + kate.x) * 0.5f - cam;
+        draw_text(bx - 10, fminf(migue.y, kate.y) - 42, 0.65f, rgb_col(0xFF8FB1, 0x80), "Muak!");
+    }
+
+    if (dura_msg > 0) {
+        draw_rect(250, 150, 460, 50, GS_SETREG_RGBAQ(0, 0, 0, 0x60, 0));
+        draw_text(290, 165, 0.65f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), mensaje);
+    }
 }
+
+static void render_interfaz(void) {
+    if (has_bg) {
+        draw_tex_fit(&tex_bg, 0, 0, BASE_W, BASE_H);
+    } else {
+        gsKit_prim_quad_gouraud(gsGlobal,
+            0,     0,
+            SCR_W, 0,
+            0,     SCR_H,
+            SCR_W, SCR_H,
+            0,
+            rgb_col(0x6C6FB5, 0x80), rgb_col(0x6C6FB5, 0x80),
+            rgb_col(0xF5AFC0, 0x80), rgb_col(0xF5AFC0, 0x80));
+    }
+
+    if (pantalla == P_VER) {
+        draw_text(300, 60, 0.9f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), ver_titulo);
+        if (has_ver) {
+            draw_tex_fit(&tex_ver, 200, 110, 560, 340);
+        } else {
+            draw_rect(200, 120, 560, 320, GS_SETREG_RGBAQ(255, 255, 255, 0x60, 0));
+            draw_corazon(440, 220, 80, rgb_col(0xFF5D8F, 0x80));
+        }
+        draw_text(310, 470, 0.6f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), "Presiona X para continuar");
+        return;
+    }
+
+    const char *titulo = (pantalla == P_MENU) ? "Kate y Migue"
+        : (pantalla == P_PERSONAJE) ? "Elige personaje"
+        : (pantalla == P_MAPA) ? "Niveles"
+        : (pantalla == P_TIENDA) ? "Tienda" : "Album";
+    int tx = 480 - ((int)strlen(titulo) * 34) / 2;
+    draw_text(tx, 40, 1.0f, GS_SETREG_RGBAQ(0, 0, 0, 0x80, 0), titulo);
+    int n = num_opciones();
+    int paso = (n > 8) ? 34 : 56;
+    char buf[96];
+    for (int i = 0; i < n; i++) {
+        float y = (float)(105 + i * paso);
+        u64 bg = (i == sel) ? GS_SETREG_RGBAQ(255, 255, 255, 0x75, 0) : GS_SETREG_RGBAQ(0, 0, 0, 0x35, 0);
+        u64 fg = (i == sel) ? rgb_col(0x55407A, 0x80) : GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0);
+        draw_rect(240, y, 480, (float)(paso - 6), bg);
+
+        if (pantalla == P_MENU) {
+            const char *op[] = {"Modo historia (2 jugadores)", "Un jugador", "Tienda", "Album de recuerdos"};
+            strcpy(buf, op[i]);
+        } else if (pantalla == P_PERSONAJE) {
+            strcpy(buf, i == 0 ? "Migue" : "Kate");
+        } else if (pantalla == P_MAPA) {
+            if (i <= save_data.superados) sprintf(buf, "%d. %s", i + 1, NIVELES[i].nombre);
+            else sprintf(buf, "%d. Bloqueado", i + 1);
+        } else if (pantalla == P_ALBUM) {
+            if (i < save_data.superados) sprintf(buf, "%d. %s", i + 1, RECUERDOS[i]);
+            else sprintf(buf, "%d. Bloqueado", i + 1);
+        } else if (pantalla == P_TIENDA) {
+            if (save_data.comprado[i]) sprintf(buf, "%s (ver)", TIENDA[i]);
+            else sprintf(buf, "%s - %d corazones", TIENDA[i], PRECIOS[i]);
+        }
+        draw_text(270, y + (paso - 28) * 0.5f, 0.58f, fg, buf);
+    }
+}
+
 int main(int argc, char *argv[]) {
     SifInitRpc(0);
     init_usb_drivers();
@@ -1147,5 +1235,3 @@ int main(int argc, char *argv[]) {
     }
     return 0;
 }
-
-
