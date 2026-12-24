@@ -853,10 +853,21 @@ static void draw_text(float x, float y, float scale, u64 col, const char *txt) {
 }
 
 static void draw_corazon(float x, float y, float s, u64 col) {
-    draw_rect(x, y, s, s * 0.6f, col);
-    draw_rect(x + s * 0.2f, y + s * 0.55f, s * 0.6f, s * 0.35f, col);
+    draw_rect(x + s * 0.12f, y + s * 0.05f, s * 0.30f, s * 0.30f, col);
+    draw_rect(x + s * 0.58f, y + s * 0.05f, s * 0.30f, s * 0.30f, col);
+    draw_rect(x + s * 0.05f, y + s * 0.18f, s * 0.90f, s * 0.28f, col);
+    draw_rect(x + s * 0.15f, y + s * 0.44f, s * 0.70f, s * 0.18f, col);
+    draw_rect(x + s * 0.28f, y + s * 0.60f, s * 0.44f, s * 0.16f, col);
+    draw_rect(x + s * 0.40f, y + s * 0.74f, s * 0.20f, s * 0.14f, col);
 }
-
+static void draw_tex_alpha(GSTEXTURE *t, float x, float y, float w, float h) {
+    gsGlobal->PrimAlphaEnable = GS_SETTING_ON;
+    u64 neutral = GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0x00);
+    gsKit_prim_sprite_texture(gsGlobal, t,
+        x * SX, y * SY, 0.0f, 0.0f,
+        (x + w) * SX, (y + h) * SY, (float)t->Width, (float)t->Height,
+        0, neutral);
+}
 static void draw_tex_fit(GSTEXTURE *t, float x, float y, float w, float h) {
     gsGlobal->PrimAlphaEnable = GS_SETTING_OFF;
     u64 neutral = GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0x00);
@@ -894,9 +905,9 @@ static void draw_jugador_sprite(const Jugador *j, float jx) {
     float draw_x = jx - (draw_w - 40.0f) * 0.5f;
     float draw_y = j->y - (draw_h - 76.0f);
 
-   gsGlobal->PrimAlphaEnable = GS_SETTING_OFF;
-    gsKit_set_test(gsGlobal, GS_ATEST_OFF);
-
+   gsGlobal->PrimAlphaEnable = GS_SETTING_ON;
+    gsKit_set_test(gsGlobal, GS_ATEST_ON);
+    
     u64 neutral = GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0x00);
     gsKit_prim_sprite_texture(gsGlobal, t,
         draw_x * SX, draw_y * SY, u1, 0.0f,
@@ -907,6 +918,7 @@ static void draw_jugador_sprite(const Jugador *j, float jx) {
 }
 static void render_juego(void) {
     const InfoNivel *info = &NIVELES[numero];
+    // 1. Cielo degradado
     gsKit_prim_quad_gouraud(gsGlobal,
         0,     0,
         SCR_W, 0,
@@ -916,7 +928,48 @@ static void render_juego(void) {
         rgb_col(info->cieloArriba, 0x80), rgb_col(info->cieloArriba, 0x80),
         rgb_col(info->cieloAbajo,  0x80), rgb_col(info->cieloAbajo,  0x80));
 
-    // Controles / banderines
+    // 2. Sol con halo suave (fijo en la esquina derecha)
+    draw_rect(708, 52, 104, 104, rgb_col(0xFFF3B0, 0x26));
+    draw_rect(718, 62, 84,  84,  rgb_col(0xFDE68A, 0x55));
+    draw_rect(728, 72, 64,  64,  rgb_col(0xFCD34D, 0x7A));
+
+    // 3. Nubes suaves (parallax lento)
+    for (int i = 0; i < 8; i++) {
+        float nx = (float)((i * 230) - (int)(cam * 0.2f));
+        while (nx < -140) nx += 1840;
+        while (nx > 1050) nx -= 1840;
+        float ny = (float)(75 + (i % 3) * 48);
+        u64 ncol = GS_SETREG_RGBAQ(255, 255, 255, 0x60, 0);
+        draw_rect(nx + 20, ny,      56, 22, ncol);
+        draw_rect(nx,      ny + 14, 96, 20, ncol);
+    }
+
+    // 4. Montanas / colinas al fondo (parallax)
+    for (int i = 0; i < 6; i++) {
+        float hx = (float)((i * 280) - (int)(cam * 0.15f));
+        while (hx < -320) hx += 1680;
+        while (hx > 1100) hx -= 1680;
+        u64 hcol = rgb_col(0x8FB996, 0x45);
+        draw_rect(hx,      365, 260, 90, hcol);
+        draw_rect(hx + 30, 342, 200, 25, hcol);
+        draw_rect(hx + 70, 326, 120, 18, hcol);
+    }
+
+    // 5. Arboles con tronco, copa y brillo
+    for (int i = 0; i < 12; i++) {
+        float tx = (float)((i * 190 + 40) - (int)(cam * 0.6f));
+        if (tx < -100 || tx > 1020) continue;
+        // Tronco
+        draw_rect(tx + 34, 348, 12, SUELO_Y - 348, rgb_col(0x7C4D3A, 0x80));
+        draw_rect(tx + 34, 348, 4,  SUELO_Y - 348, rgb_col(0x9C6644, 0x80));
+        // Copa verde + sombra + brillo
+        draw_rect(tx + 8,  298, 64, 52, rgb_col(0x3D9970, 0x80));
+        draw_rect(tx + 18, 286, 44, 14, rgb_col(0x3D9970, 0x80));
+        draw_rect(tx + 14, 304, 52, 34, rgb_col(0x52B788, 0x80));
+        draw_rect(tx + 22, 294, 24, 12, rgb_col(0x74C69D, 0x80));
+    }
+
+    // 6. Controles / banderines
     for (int i = 0; i < n_controles; i++) {
         float cx = (float)(controles[i] - cam);
         if (cx < -60 || cx > 1000) continue;
@@ -925,38 +978,59 @@ static void render_juego(void) {
         draw_rect(cx + 32, 385, 28, 20, flag_col);
     }
 
-    // Solidos
+    // 7. Solidos (pasto verde con tierra texturizada)
     for (int i = 0; i < n_solidos; i++) {
         Rect *r = &solidos[i];
         float rx = (float)(r->x - cam);
         if (rx + r->w < 0 || rx > 960) continue;
         if (r->y == SUELO_Y) {
-            draw_rect(rx, (float)r->y, (float)r->w, 90, rgb_col(0x6A4346, 0x80));
-            draw_rect(rx, (float)r->y, (float)r->w, 16, rgb_col(info->suelo, 0x80));
+            // Tierra
+            draw_rect(rx, (float)r->y + 14, (float)r->w, 80, rgb_col(0x7F5E5B, 0x80));
+            draw_rect(rx, (float)r->y + 14, (float)r->w, 6,  rgb_col(0x5E4240, 0x80));
+            // Piedritas / textura
+            draw_rect(rx + 10, (float)r->y + 34, 6, 4, rgb_col(0xA48784, 0x80));
+            draw_rect(rx + 36, (float)r->y + 48, 5, 4, rgb_col(0xA48784, 0x80));
+            draw_rect(rx + 22, (float)r->y + 64, 7, 4, rgb_col(0x694A47, 0x80));
+            // Pasto verde con brillo arriba
+            draw_rect(rx, (float)r->y,     (float)r->w, 16, rgb_col(0x7CB368, 0x80));
+            draw_rect(rx, (float)r->y,     (float)r->w, 5,  rgb_col(0xA8D58D, 0x80));
         } else {
-            draw_rect(rx, (float)r->y, (float)r->w, (float)r->h, rgb_col(0xC9825B, 0x80));
+            // Bloques con relieve
+            draw_rect(rx, (float)r->y,     (float)r->w, (float)r->h, rgb_col(0xC9825B, 0x80));
+            draw_rect(rx, (float)r->y,     (float)r->w, 6,           rgb_col(0xE8A87C, 0x80));
+            draw_rect(rx, (float)r->y + r->h - 6, (float)r->w, 6,    rgb_col(0x9E5E3E, 0x80));
         }
     }
 
-    // Plataformas
+    // 8. Plataformas
     for (int i = 0; i < n_plat; i++) {
         float rx = (float)(plataformas[i].x - cam);
         if (rx + plataformas[i].w < 0 || rx > 960) continue;
-        draw_rect(rx, (float)plataformas[i].y, (float)plataformas[i].w, (float)plataformas[i].h, rgb_col(0xF2C58B, 0x80));
+        float ry = (float)plataformas[i].y;
+        draw_rect(rx, ry,      (float)plataformas[i].w, (float)plataformas[i].h, rgb_col(0xE6B87D, 0x80));
+        draw_rect(rx, ry,      (float)plataformas[i].w, 5,                       rgb_col(0xF8D9A0, 0x80));
+        draw_rect(rx, ry + 11, (float)plataformas[i].w, 5,                       rgb_col(0xB8874E, 0x80));
     }
     for (int i = 0; i < n_moviles; i++) {
         float rx = (float)(moviles[i].x - cam);
-        draw_rect(rx, (float)moviles[i].y, (float)moviles[i].w, (float)moviles[i].h, rgb_col(0xB9A7F5, 0x80));
+        float ry = (float)moviles[i].y;
+        draw_rect(rx, ry,      (float)moviles[i].w, (float)moviles[i].h, rgb_col(0x9F8CE8, 0x80));
+        draw_rect(rx, ry,      (float)moviles[i].w, 5,                   rgb_col(0xCEC2FA, 0x80));
+        draw_rect(rx, ry + 11, (float)moviles[i].w, 5,                   rgb_col(0x7664BA, 0x80));
     }
 
-    // Pinchos
+    // 9. Pinchos
     for (int i = 0; i < n_pinchos; i++) {
         float rx = (float)(pinchos[i].x - cam);
         if (rx + 40 < 0 || rx > 960) continue;
-        draw_rect(rx, (float)pinchos[i].y, 40, 20, rgb_col(0xE9ECF5, 0x80));
+        float ry = (float)pinchos[i].y;
+        draw_rect(rx,      ry + 12, 40, 8, rgb_col(0xCBD5E1, 0x80));
+        draw_rect(rx + 4,  ry + 4,  8,  8, rgb_col(0xE2E8F0, 0x80));
+        draw_rect(rx + 16, ry,      8, 12, rgb_col(0xF1F5F9, 0x80));
+        draw_rect(rx + 28, ry + 4,  8,  8, rgb_col(0xE2E8F0, 0x80));
     }
 
-    // Corazones
+    // 10. Corazones
     for (int i = 0; i < n_corazones; i++) {
         if (!corazones[i].active) continue;
         float rx = (float)(corazones[i].x - cam);
@@ -964,37 +1038,7 @@ static void render_juego(void) {
         draw_corazon(rx, (float)corazones[i].y, 22, rgb_col(0xFF5D8F, 0x80));
     }
 
-    // Enemigos
-    for (int i = 0; i < n_enemigos; i++) {
-        if (!enemigos[i].active) continue;
-        Rect r = caja_enemigo(&enemigos[i]);
-        float rx = (float)(r.x - cam);
-        if (rx + r.w < 0 || rx > 960) continue;
-        u64 ecol = (enemigos[i].tipo == 1) ? rgb_col(0xC2577A, 0x80) : rgb_col(0x6B57A8, 0x80);
-        draw_rect(rx, (float)r.y, (float)r.w, (float)r.h, ecol);
-    }
-
-    // Meta
-    float mx = (float)(nivel_largo - 150 - cam);
-    draw_rect(mx, 330, 6, 120, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0));
-    draw_corazon(mx + 6, 330, 42, rgb_col(0xFF5D8F, 0x80));
-
-    // Chispas
-    for (int i = 0; i < MAX_CHISP; i++) {
-        if (chispas[i].vida > 0) {
-            draw_corazon(chispas[i].x - cam, chispas[i].y, 10, rgb_col(0xFF8FB1, 0x80));
-        }
-    }
-
-    // Jugadores
-    for (int i = 0; i < n_activos; i++) {
-        Jugador *j = activos[i];
-        if (j->invulnerable > 0 && ((j->invulnerable / 6) % 2 == 1)) continue;
-        float jx = j->x - cam;
-        draw_jugador_sprite(j, jx);
-        draw_text(jx - 6, j->y - 26, 0.5f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), j->nombre);
-    }
-
+    // 11. Enemigos detallados (oj
     // HUD (Tiempo movido a x=670 para evitar que se corte en el borde derecho de la TV)
     char buf[64];
     sprintf(buf, "%s", NIVELES[numero].nombre);
