@@ -906,7 +906,7 @@ static void draw_jugador_sprite(const Jugador *j, float jx) {
     float draw_y = j->y - (draw_h - 76.0f);
 
    gsGlobal->PrimAlphaEnable = GS_SETTING_ON;
-    gsKit_set_test(gsGlobal, GS_ATEST_ON);
+gsKit_set_test(gsGlobal, GS_ATEST_OFF);
     
     u64 neutral = GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0x00);
     gsKit_prim_sprite_texture(gsGlobal, t,
