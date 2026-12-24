@@ -847,7 +847,7 @@ static void draw_jugador_sprite(const Jugador *j, float jx) {
     gsGlobal->Test->ATST = 0x01; // siempre pasar
     gsGlobal->Test->AREF = 0x00;
     gsKit_set_test(gsGlobal, GS_ATEST_OFF);
-
+}
 static void render_juego(void) {
     const InfoNivel *info = &NIVELES[numero];
     gsKit_prim_quad_gouraud(gsGlobal,
