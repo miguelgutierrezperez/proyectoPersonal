@@ -7,6 +7,7 @@
 #include <dmaKit.h>
 #include <gsKit.h>
 #include <gsToolkit.h>
+#include <errno.h>
 #include <unistd.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -255,20 +256,31 @@ static void free_tex_mem(GSTEXTURE *t) {
 
 static int dbg_file_ok = -1;
 static int dbg_png_ret = -99;
+static int dbg_errno = 0;
 
 static int load_tex_static(GSTEXTURE *t, const char *path) {
     memset(t, 0, sizeof(GSTEXTURE));
     t->Filter = GS_FILTER_NEAREST;
 
+    char alt_path[256];
+    const char *use_path = path;
+
     FILE *f = fopen(path, "rb");
+    if (!f && strncmp(path, "mass:/", 6) == 0) {
+        snprintf(alt_path, sizeof(alt_path), "mass0:/%s", path + 6);
+        f = fopen(alt_path, "rb");
+        if (f) use_path = alt_path;
+    }
+
     if (!f) {
         dbg_file_ok = 0;
+        dbg_errno = errno;
         return 0;
     }
     fclose(f);
-    dbg_file_ok = 1;
+    dbg_file_ok = (use_path == alt_path) ? 2 : 1;
 
-    dbg_png_ret = gsKit_texture_png(gsGlobal, t, (char *)path);
+    dbg_png_ret = gsKit_texture_png(gsGlobal, t, (char *)use_path);
     return (dbg_png_ret == 0);
 }
 
@@ -1053,9 +1065,8 @@ int main(int argc, char *argv[]) {
         draw_text(58, 16, 0.6f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), cbuf);
         
         char dbg[64];
-    sprintf(dbg, "USB:%d PNG:%d K:%d M:%d", dbg_file_ok, dbg_png_ret, has_kate, has_migue);
-    draw_text(350, 16, 0.5f, GS_SETREG_RGBAQ(255, 255, 0, 0x80, 0), dbg);
-
+    sprintf(dbg, "USB:%d E:%d PNG:%d K:%d M:%d", dbg_file_ok, dbg_errno, dbg_png_ret, has_kate, has_migue);
+    draw_text(310, 16, 0.5f, GS_SETREG_RGBAQ(255, 255, 0, 0x80, 0), dbg);
         gsKit_sync_flip(gsGlobal);
         gsKit_queue_exec(gsGlobal);
     }
