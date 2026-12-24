@@ -1053,8 +1053,8 @@ static void render_interfaz(void) {
         : (pantalla == P_PERSONAJE) ? "Elige personaje"
         : (pantalla == P_MAPA) ? "Niveles"
         : (pantalla == P_TIENDA) ? "Tienda" : "Album";
-    draw_text(330, 40, 1.0f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), titulo);
-
+    int tx = 480 - ((int)strlen(titulo) * 24) / 2;
+    draw_text(tx, 40, 1.0f, GS_SETREG_RGBAQ(0, 0, 0, 0x80, 0), titulo);
     int n = num_opciones();
     int paso = (n > 8) ? 34 : 56;
     char buf[96];
