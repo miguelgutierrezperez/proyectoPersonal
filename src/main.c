@@ -2,6 +2,8 @@
 #include <kernel.h>
 #include <sifrpc.h>
 #include <loadfile.h>
+#include <iopcontrol.h>
+#include <sbv_patches.h>
 #include <libpad.h>
 #include <audsrv.h>
 #include <dmaKit.h>
@@ -28,6 +30,12 @@ extern unsigned int size_usbmass_bd_irx;
 
 static void init_usb_drivers(void) {
     int ret = 0;
+    while (!SifIopReset("", 0)) {};
+    while (!SifIopSync()) {};
+    SifInitRpc(0);
+    SifLoadFileInit();
+    sbv_patch_enable_lmb();
+
     SifExecModuleBuffer(usbd_irx, size_usbd_irx, 0, NULL, &ret);
     SifExecModuleBuffer(bdm_irx, size_bdm_irx, 0, NULL, &ret);
     SifExecModuleBuffer(bdmfs_fatfs_irx, size_bdmfs_fatfs_irx, 0, NULL, &ret);
@@ -1021,13 +1029,11 @@ static void render_interfaz(void) {
     draw_text(220, 505, 0.52f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), pie);
 }
 
+
 int main(int argc, char *argv[]) {
     SifInitRpc(0);
+    init_usb_drivers();
     init_pads();
-    
-    // Espera breve para que mass:/ esté listo cuando se lanza desde OPL
-   
-
 
     gsGlobal = gsKit_init_global();
     gsFontM = gsKit_init_fontm();
@@ -1052,7 +1058,7 @@ int main(int argc, char *argv[]) {
     gsKit_mode_switch(gsGlobal, GS_ONESHOT);
     gsKit_set_primalpha(gsGlobal, GS_SETREG_ALPHA(0, 1, 0, 1, 0), 0);
 
-    init_usb_drivers();
+    // Espera breve para que mass:/ termine de montarse
     sleep(2);
     cargar_save();
     audio_init();
@@ -1081,12 +1087,12 @@ int main(int argc, char *argv[]) {
         draw_rect(14, 12, 100, 32, GS_SETREG_RGBAQ(0, 0, 0, 0x45, 0));
         draw_corazon(24, 18, 18, rgb_col(0xFF5D8F, 0x80));
         draw_text(58, 16, 0.6f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), cbuf);
-        
+
         char dbg[64];
-    sprintf(dbg, "USB:%d E:%d PNG:%d K:%d M:%d", dbg_file_ok, dbg_errno, dbg_png_ret, has_kate, has_migue);
-    draw_text(310, 16, 0.5f, GS_SETREG_RGBAQ(255, 255, 0, 0x80, 0), dbg);
+        sprintf(dbg, "USB:%d E:%d PNG:%d K:%d M:%d", dbg_file_ok, dbg_errno, dbg_png_ret, has_kate, has_migue);
+        draw_text(310, 16, 0.5f, GS_SETREG_RGBAQ(255, 255, 0, 0x80, 0), dbg);
+
         gsKit_sync_flip(gsGlobal);
         gsKit_queue_exec(gsGlobal);
     }
     return 0;
-}
