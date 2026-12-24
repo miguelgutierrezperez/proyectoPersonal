@@ -279,10 +279,6 @@ static void free_tex_mem(GSTEXTURE *t) {
     }
 }
 
-static int dbg_file_ok = -1;
-static int dbg_png_ret = -99;
-static int dbg_errno = 0;
-
 static int load_tex_static(GSTEXTURE *t, const char *path) {
     memset(t, 0, sizeof(GSTEXTURE));
     t->Filter = GS_FILTER_NEAREST;
@@ -298,15 +294,11 @@ static int load_tex_static(GSTEXTURE *t, const char *path) {
     }
 
     if (!f) {
-        dbg_file_ok = 0;
-        dbg_errno = errno;
         return 0;
     }
     fclose(f);
-    dbg_file_ok = (use_path == alt_path) ? 2 : 1;
 
-    dbg_png_ret = gsKit_texture_png(gsGlobal, t, (char *)use_path);
-    return (dbg_png_ret == 0);
+    return (gsKit_texture_png(gsGlobal, t, (char *)use_path) == 0);
 }
 
 static void reload_dynamic_textures(const char *bg_path, const char *ver_path) {
@@ -841,11 +833,13 @@ static void draw_jugador_sprite(const Jugador *j, float jx) {
     float draw_x = jx - (draw_w - 40.0f) * 0.5f;
     float draw_y = j->y - (draw_h - 76.0f);
 
+    gsKit_set_test(gsGlobal, GS_ATEST_ON);
     u64 neutral = GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0x00);
     gsKit_prim_sprite_texture(gsGlobal, t,
         draw_x * SX, draw_y * SY, u1, 0.0f,
         (draw_x + draw_w) * SX, (draw_y + draw_h) * SY, u2, (float)t->Height,
         1, neutral);
+    gsKit_set_test(gsGlobal, GS_ATEST_OFF);
 }
 
 static void render_juego(void) {
@@ -1029,7 +1023,6 @@ static void render_interfaz(void) {
     draw_text(220, 505, 0.52f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), pie);
 }
 
-
 int main(int argc, char *argv[]) {
     SifInitRpc(0);
     init_usb_drivers();
@@ -1088,12 +1081,8 @@ int main(int argc, char *argv[]) {
         draw_corazon(24, 18, 18, rgb_col(0xFF5D8F, 0x80));
         draw_text(58, 16, 0.6f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), cbuf);
 
-        char dbg[64];
-        sprintf(dbg, "USB:%d E:%d PNG:%d K:%d M:%d", dbg_file_ok, dbg_errno, dbg_png_ret, has_kate, has_migue);
-        draw_text(310, 16, 0.5f, GS_SETREG_RGBAQ(255, 255, 0, 0x80, 0), dbg);
-
-        gsKit_sync_flip(gsGlobal);
         gsKit_queue_exec(gsGlobal);
+        gsKit_sync_flip(gsGlobal);
     }
     return 0;
 }
