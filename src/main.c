@@ -365,6 +365,7 @@ static void reload_dynamic_textures(const char *bg_path, const char *ver_path) {
         u32 total = (u32)t->Width * (u32)t->Height;
         u32 bg_rgb = px[0] & 0x00FFFFFF; // esquina superior izquierda (fondo)
 
+        
         for (u32 i = 0; i < total; i++) {
             u32 rgb = px[i] & 0x00FFFFFF;
             if (rgb == bg_rgb) {
