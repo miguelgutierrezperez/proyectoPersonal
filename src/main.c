@@ -836,8 +836,8 @@ static void draw_jugador_sprite(const Jugador *j, float jx) {
     float draw_y = j->y - (draw_h - 76.0f);
 
     gsKit_set_primalpha(gsGlobal, GS_SETREG_ALPHA(0, 1, 0, 1, 0), 0);
-    gsGlobal->Test->ATST = 0x04; // GS_ATST_GREATER
-    gsGlobal->Test->AREF = 0x10;
+    gsGlobal->Test->ATST = 0x06; // GREATER (antes era 0x04 = EQUAL)
+    gsGlobal->Test->AREF = 0x01; // descarta solo lo 100% transparente
     gsKit_set_test(gsGlobal, GS_ATEST_ON);
 
     u64 neutral = GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0x00);
