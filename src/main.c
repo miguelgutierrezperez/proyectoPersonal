@@ -135,6 +135,8 @@ static long wav_data_offset = 44;
 static int audio_ready = 0;
 static char current_track[256] = "";
 static char wav_buf[16384] __attribute__((aligned(64)));
+static char audio_dbg[96] = "";
+
 static void audio_init(void) {
     SifLoadModule("rom0:LIBSD", 0, NULL);
     int ret = SifLoadModule("mass:/KATEMIGUE/audsrv.irx", 0, NULL);
@@ -145,11 +147,19 @@ static void audio_init(void) {
         if (audsrv_init() == 0) {
             audsrv_set_volume(MAX_VOLUME);
             audio_ready = 1;
+            strcpy(audio_dbg, "Audio OK");
+        } else {
+            strcpy(audio_dbg, "ERR audsrv_init");
         }
+    } else {
+        strcpy(audio_dbg, "ERR audsrv.irx");
     }
 }
 
 static void audio_stop(void) {
+    if (audio_ready) {
+        audsrv_stop_audio();
+    }
     if (wav_file) {
         fclose(wav_file);
         wav_file = NULL;
@@ -162,48 +172,69 @@ static void audio_play_wav(const char *path) {
     if (strcmp(current_track, path) == 0 && wav_file != NULL) return;
 
     audio_stop();
-   FILE *f = fopen(path, "rb");
+    FILE *f = fopen(path, "rb");
     if (!f && strncmp(path, "mass:/", 6) == 0) {
         char alt_path[256];
         snprintf(alt_path, sizeof(alt_path), "mass0:/%s", path + 6);
         f = fopen(alt_path, "rb");
     }
-    if (!f) return;
-
-    unsigned char hdr[44];
-    if (fread(hdr, 1, 44, f) != 44) {
-        fclose(f);
-        return;
-    }
-    // Verifica "RIFF" y "WAVE"
-    if (memcmp(hdr, "RIFF", 4) != 0 || memcmp(hdr + 8, "WAVE", 4) != 0) {
-        fclose(f);
+    if (!f) {
+        strcpy(audio_dbg, "ERR no abre WAV");
         return;
     }
 
-    int channels = hdr[22] | (hdr[23] << 8);
-    int sample_rate = hdr[24] | (hdr[25] << 8) | (hdr[26] << 16) | (hdr[27] << 24);
-    int bits = hdr[34] | (hdr[35] << 8);
+    unsigned char riff[12];
+    if (fread(riff, 1, 12, f) != 12 ||
+        memcmp(riff, "RIFF", 4) != 0 ||
+        memcmp(riff + 8, "WAVE", 4) != 0) {
+        strcpy(audio_dbg, "ERR no es WAVE");
+        fclose(f);
+        return;
+    }
 
-    // Buscar chunk "data" por si hay metadatos extra
-    fseek(f, 12, SEEK_SET);
+    int audio_fmt = 0, channels = 0, sample_rate = 0, bits = 0;
+    long data_off = 0;
     unsigned char chdr[8];
-    wav_data_offset = 44;
+
     while (fread(chdr, 1, 8, f) == 8) {
-        unsigned int csize = chdr[4] | (chdr[5] << 8) | (chdr[6] << 16) | (chdr[7] << 24);
-        if (memcmp(chdr, "data", 4) == 0) {
-            wav_data_offset = ftell(f);
+        unsigned int csize = (unsigned int)chdr[4]
+                           | ((unsigned int)chdr[5] << 8)
+                           | ((unsigned int)chdr[6] << 16)
+                           | ((unsigned int)chdr[7] << 24);
+        long next_pos = ftell(f) + (long)((csize + 1) & ~1U);
+
+        if (memcmp(chdr, "fmt ", 4) == 0 && csize >= 16) {
+            unsigned char fmtb[16];
+            if (fread(fmtb, 1, 16, f) == 16) {
+                audio_fmt   = fmtb[0] | (fmtb[1] << 8);
+                channels    = fmtb[2] | (fmtb[3] << 8);
+                sample_rate = fmtb[4] | (fmtb[5] << 8) | (fmtb[6] << 16) | (fmtb[7] << 24);
+                bits        = fmtb[14] | (fmtb[15] << 8);
+            }
+        } else if (memcmp(chdr, "data", 4) == 0) {
+            data_off = ftell(f);
             break;
         }
-        fseek(f, csize, SEEK_CUR);
+        fseek(f, next_pos, SEEK_SET);
     }
+
+    if (audio_fmt != 1 || (bits != 8 && bits != 16) || data_off == 0) {
+        snprintf(audio_dbg, sizeof(audio_dbg), "BAD WAV fmt=%d %db %dHz", audio_fmt, bits, sample_rate);
+        fclose(f);
+        return;
+    }
+
+    wav_data_offset = data_off;
     fseek(f, wav_data_offset, SEEK_SET);
 
     struct audsrv_fmt_t fmt;
-    fmt.bits = (bits == 8 || bits == 16) ? bits : 16;
-    fmt.freq = (sample_rate > 0) ? sample_rate : 44100;
+    fmt.bits = bits;
+    fmt.freq = sample_rate;
     fmt.channels = (channels == 1 || channels == 2) ? channels : 2;
-    audsrv_set_format(&fmt);
+    int fret = audsrv_set_format(&fmt);
+    audsrv_set_volume(MAX_VOLUME);
+
+    snprintf(audio_dbg, sizeof(audio_dbg), "OK %db %dHz %dch r=%d", bits, sample_rate, channels, fret);
 
     wav_file = f;
     strncpy(current_track, path, sizeof(current_track) - 1);
@@ -212,12 +243,14 @@ static void audio_play_wav(const char *path) {
 static void audio_update(void) {
     if (!audio_ready || !wav_file) return;
     int avail = audsrv_available();
-    if (avail >= (int)sizeof(wav_buf)) {
-        size_t n = fread(wav_buf, 1, sizeof(wav_buf), wav_file);
+    if (avail >= 4096) {
+        int to_read = (avail > 8192) ? 8192 : 4096;
+        size_t n = fread(wav_buf, 1, to_read, wav_file);
         if (n == 0) {
             fseek(wav_file, wav_data_offset, SEEK_SET);
-            n = fread(wav_buf, 1, sizeof(wav_buf), wav_file);
+            n = fread(wav_buf, 1, to_read, wav_file);
         }
+        n &= ~3U;
         if (n > 0) {
             audsrv_play_audio(wav_buf, (int)n);
         }
@@ -1106,12 +1139,13 @@ int main(int argc, char *argv[]) {
         if (pantalla == P_JUEGO) render_juego();
         else render_interfaz();
 
-        // Contador de corazones arriba a la izquierda
+       // Contador de corazones arriba a la izquierda
         char cbuf[32];
         sprintf(cbuf, "%d", save_data.corazones);
         draw_rect(14, 12, 100, 32, GS_SETREG_RGBAQ(0, 0, 0, 0x45, 0));
         draw_corazon(24, 18, 18, rgb_col(0xFF5D8F, 0x80));
         draw_text(58, 16, 0.6f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), cbuf);
+        draw_text(14, 52, 0.45f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), audio_dbg);
 
         gsKit_queue_exec(gsGlobal);
         gsKit_sync_flip(gsGlobal);
