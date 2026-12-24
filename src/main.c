@@ -104,7 +104,6 @@ static void audio_init(void) {
         }
     }
 }
-}
 
 static void audio_stop(void) {
     if (wav_file) {
