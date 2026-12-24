@@ -1081,3 +1081,4 @@ static void render_juego(void) {
         draw_rect(nx, j->y - 30, nw, 22, GS_SETREG_RGBAQ(15, 23, 42, 0x55, 0));
         draw_text(nx + 8, j->y - 26, 0.5f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), j->nombre);
     }
+}
