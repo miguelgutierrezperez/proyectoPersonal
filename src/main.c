@@ -1076,10 +1076,10 @@ static void render_juego(void) {
         if (j->invulnerable > 0 && ((j->invulnerable / 6) % 2 == 1)) continue;
         float jx = j->x - cam;
         draw_jugador_sprite(j, jx);
-        float nw = (float)strlen(j->nombre) * 14.0f + 16.0f;
+       float nw = (float)strlen(j->nombre) * 20.0f + 24.0f;
         float nx = jx + 20.0f - nw * 0.5f;
-        draw_rect(nx, j->y - 30, nw, 22, GS_SETREG_RGBAQ(15, 23, 42, 0x55, 0));
-        draw_text(nx + 8, j->y - 26, 0.5f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), j->nombre);
+        draw_rect(nx, j->y - 32, nw, 24, GS_SETREG_RGBAQ(15, 23, 42, 0x55, 0));
+        draw_text(nx + 12, j->y - 27, 0.5f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), j->nombre);
     }
 
     // HUD (Tiempo movido a x=670 para evitar que se corte en el borde derecho de la TV)
@@ -1092,10 +1092,10 @@ static void render_juego(void) {
     for (int i = 0; i < n_activos; i++) {
         Jugador *j = activos[i];
         float hy = (float)(52 + i * 28);
-        draw_rect(14, hy, 150, 22, GS_SETREG_RGBAQ(0, 0, 0, 0x45, 0));
+        draw_rect(14, hy, 200, 22, GS_SETREG_RGBAQ(0, 0, 0, 0x45, 0));
         draw_text(22, hy + 2, 0.5f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), j->nombre);
         for (int v = 0; v < j->vidas; v++) {
-            draw_corazon(88.0f + v * 20.0f, hy + 3, 14, rgb_col(0xFF5D8F, 0x80));
+            draw_corazon(132.0f + v * 22.0f, hy + 4, 14, rgb_col(0xFF5D8F, 0x80));
         }
     }
 
