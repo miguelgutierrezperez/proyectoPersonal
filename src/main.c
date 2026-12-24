@@ -1081,9 +1081,6 @@ static void render_interfaz(void) {
         }
         draw_text(270, y + (paso - 28) * 0.5f, 0.58f, fg, buf);
     }
-
-    const char *pie = aviso[0] ? aviso : "Cruceta: mover  |  X: elegir  |  O: menu";
-    draw_text(220, 505, 0.52f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), pie);
 }
 
 int main(int argc, char *argv[]) {
@@ -1145,7 +1142,6 @@ int main(int argc, char *argv[]) {
         draw_rect(14, 12, 100, 32, GS_SETREG_RGBAQ(0, 0, 0, 0x45, 0));
         draw_corazon(24, 18, 18, rgb_col(0xFF5D8F, 0x80));
         draw_text(58, 16, 0.6f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), cbuf);
-        draw_text(14, 52, 0.45f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), audio_dbg);
 
         gsKit_queue_exec(gsGlobal);
         gsKit_sync_flip(gsGlobal);
