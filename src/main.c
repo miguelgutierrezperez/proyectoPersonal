@@ -836,10 +836,264 @@ static void draw_jugador_sprite(const Jugador *j, float jx) {
     float draw_y = j->y - (draw_h - 76.0f);
 
    gsGlobal->PrimAlphaEnable = GS_SETTING_OFF;
-    gsKit_set_test(gsGlobal, GS_ATEST_OFF);
    gsGlobal->Test->ATST = 0x03; // LEQUAL: deja pasar alpha <= 0x01 (personajes)
     gsGlobal->Test->AREF = 0x01;
     gsKit_set_test(gsGlobal, GS_ATEST_ON);
 
     u64 neutral = GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0x00);
     gsKit_prim_sprite_texture(gsGlobal, t,
+        draw_x * SX, draw_y * SY, u1, 0.0f,
+        (draw_x + draw_w) * SX, (draw_y + draw_h) * SY, u2, (float)t->Height,
+        1, neutral);
+
+    gsGlobal->Test->ATST = 0x01; // siempre pasar
+    gsGlobal->Test->AREF = 0x00;
+    gsKit_set_test(gsGlobal, GS_ATEST_OFF);
+    gsGlobal->PrimAlphaEnable = GS_SETTING_ON;
+}
+static void render_juego(void) {
+    const InfoNivel *info = &NIVELES[numero];
+    gsKit_prim_quad_gouraud(gsGlobal,
+        0,     0,
+        SCR_W, 0,
+        0,     SCR_H,
+        SCR_W, SCR_H,
+        0,
+        rgb_col(info->cieloArriba, 0x80), rgb_col(info->cieloArriba, 0x80),
+        rgb_col(info->cieloAbajo,  0x80), rgb_col(info->cieloAbajo,  0x80));
+
+    // Controles / banderines
+    for (int i = 0; i < n_controles; i++) {
+        float cx = (float)(controles[i] - cam);
+        if (cx < -60 || cx > 1000) continue;
+        draw_rect(cx + 28, 385, 4, 65, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0));
+        u64 flag_col = (controles[i] <= punto) ? rgb_col(0xFF5D8F, 0x80) : rgb_col(0x9A9AB0, 0x80);
+        draw_rect(cx + 32, 385, 28, 20, flag_col);
+    }
+
+    // Solidos
+    for (int i = 0; i < n_solidos; i++) {
+        Rect *r = &solidos[i];
+        float rx = (float)(r->x - cam);
+        if (rx + r->w < 0 || rx > 960) continue;
+        if (r->y == SUELO_Y) {
+            draw_rect(rx, (float)r->y, (float)r->w, 90, rgb_col(0x6A4346, 0x80));
+            draw_rect(rx, (float)r->y, (float)r->w, 16, rgb_col(info->suelo, 0x80));
+        } else {
+            draw_rect(rx, (float)r->y, (float)r->w, (float)r->h, rgb_col(0xC9825B, 0x80));
+        }
+    }
+
+    // Plataformas
+    for (int i = 0; i < n_plat; i++) {
+        float rx = (float)(plataformas[i].x - cam);
+        if (rx + plataformas[i].w < 0 || rx > 960) continue;
+        draw_rect(rx, (float)plataformas[i].y, (float)plataformas[i].w, (float)plataformas[i].h, rgb_col(0xF2C58B, 0x80));
+    }
+    for (int i = 0; i < n_moviles; i++) {
+        float rx = (float)(moviles[i].x - cam);
+        draw_rect(rx, (float)moviles[i].y, (float)moviles[i].w, (float)moviles[i].h, rgb_col(0xB9A7F5, 0x80));
+    }
+
+    // Pinchos
+    for (int i = 0; i < n_pinchos; i++) {
+        float rx = (float)(pinchos[i].x - cam);
+        if (rx + 40 < 0 || rx > 960) continue;
+        draw_rect(rx, (float)pinchos[i].y, 40, 20, rgb_col(0xE9ECF5, 0x80));
+    }
+
+    // Corazones
+    for (int i = 0; i < n_corazones; i++) {
+        if (!corazones[i].active) continue;
+        float rx = (float)(corazones[i].x - cam);
+        if (rx + 24 < 0 || rx > 960) continue;
+        draw_corazon(rx, (float)corazones[i].y, 22, rgb_col(0xFF5D8F, 0x80));
+    }
+
+    // Enemigos
+    for (int i = 0; i < n_enemigos; i++) {
+        if (!enemigos[i].active) continue;
+        Rect r = caja_enemigo(&enemigos[i]);
+        float rx = (float)(r.x - cam);
+        if (rx + r.w < 0 || rx > 960) continue;
+        u64 ecol = (enemigos[i].tipo == 1) ? rgb_col(0xC2577A, 0x80) : rgb_col(0x6B57A8, 0x80);
+        draw_rect(rx, (float)r.y, (float)r.w, (float)r.h, ecol);
+    }
+
+    // Meta
+    float mx = (float)(nivel_largo - 150 - cam);
+    draw_rect(mx, 330, 6, 120, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0));
+    draw_corazon(mx + 6, 330, 42, rgb_col(0xFF5D8F, 0x80));
+
+    // Chispas
+    for (int i = 0; i < MAX_CHISP; i++) {
+        if (chispas[i].vida > 0) {
+            draw_corazon(chispas[i].x - cam, chispas[i].y, 10, rgb_col(0xFF8FB1, 0x80));
+        }
+    }
+
+    // Jugadores
+    for (int i = 0; i < n_activos; i++) {
+        Jugador *j = activos[i];
+        if (j->invulnerable > 0 && ((j->invulnerable / 6) % 2 == 1)) continue;
+        float jx = j->x - cam;
+        draw_jugador_sprite(j, jx);
+        draw_text(jx - 6, j->y - 26, 0.5f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), j->nombre);
+    }
+
+    // HUD (Tiempo movido a x=670 para evitar que se corte en el borde derecho de la TV)
+    char buf[64];
+    sprintf(buf, "%s", NIVELES[numero].nombre);
+    draw_text(400, 18, 0.7f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), buf);
+    sprintf(buf, "Tiempo: %ds", (tiempo + 59) / 60);
+    draw_text(670, 18, 0.6f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), buf);
+
+    for (int i = 0; i < n_activos; i++) {
+        Jugador *j = activos[i];
+        float hy = (float)(52 + i * 28);
+        draw_rect(14, hy, 150, 22, GS_SETREG_RGBAQ(0, 0, 0, 0x45, 0));
+        draw_text(22, hy + 2, 0.5f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), j->nombre);
+        for (int v = 0; v < j->vidas; v++) {
+            draw_corazon(88.0f + v * 20.0f, hy + 3, 14, rgb_col(0xFF5D8F, 0x80));
+        }
+    }
+
+    if (tiempo_beso > 0) {
+        float bx = (migue.x + kate.x) * 0.5f - cam;
+        draw_text(bx - 10, fminf(migue.y, kate.y) - 42, 0.65f, rgb_col(0xFF8FB1, 0x80), "Muak!");
+    }
+
+    if (dura_msg > 0) {
+        draw_rect(250, 150, 460, 50, GS_SETREG_RGBAQ(0, 0, 0, 0x60, 0));
+        draw_text(290, 165, 0.65f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), mensaje);
+    }
+}
+
+static void render_interfaz(void) {
+    if (has_bg) {
+        draw_tex_fit(&tex_bg, 0, 0, BASE_W, BASE_H);
+    } else {
+        gsKit_prim_quad_gouraud(gsGlobal,
+            0,     0,
+            SCR_W, 0,
+            0,     SCR_H,
+            SCR_W, SCR_H,
+            0,
+            rgb_col(0x6C6FB5, 0x80), rgb_col(0x6C6FB5, 0x80),
+            rgb_col(0xF5AFC0, 0x80), rgb_col(0xF5AFC0, 0x80));
+    }
+
+    if (pantalla == P_VER) {
+        draw_text(300, 60, 0.9f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), ver_titulo);
+        if (has_ver) {
+            draw_tex_fit(&tex_ver, 200, 110, 560, 340);
+        } else {
+            draw_rect(200, 120, 560, 320, GS_SETREG_RGBAQ(255, 255, 255, 0x60, 0));
+            draw_corazon(440, 220, 80, rgb_col(0xFF5D8F, 0x80));
+        }
+        draw_text(310, 470, 0.6f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), "Presiona X para continuar");
+        return;
+    }
+
+    const char *titulo = (pantalla == P_MENU) ? "Kate y Migue"
+        : (pantalla == P_PERSONAJE) ? "Elige personaje"
+        : (pantalla == P_MAPA) ? "Niveles"
+        : (pantalla == P_TIENDA) ? "Tienda" : "Album";
+    draw_text(330, 40, 1.0f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), titulo);
+
+    int n = num_opciones();
+    int paso = (n > 8) ? 34 : 56;
+    char buf[96];
+    for (int i = 0; i < n; i++) {
+        float y = (float)(105 + i * paso);
+        u64 bg = (i == sel) ? GS_SETREG_RGBAQ(255, 255, 255, 0x75, 0) : GS_SETREG_RGBAQ(0, 0, 0, 0x35, 0);
+        u64 fg = (i == sel) ? rgb_col(0x55407A, 0x80) : GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0);
+        draw_rect(240, y, 480, (float)(paso - 6), bg);
+
+        if (pantalla == P_MENU) {
+            const char *op[] = {"Modo historia (2 jugadores)", "Un jugador", "Tienda", "Album de recuerdos"};
+            strcpy(buf, op[i]);
+        } else if (pantalla == P_PERSONAJE) {
+            strcpy(buf, i == 0 ? "Migue" : "Kate");
+        } else if (pantalla == P_MAPA) {
+            if (i <= save_data.superados) sprintf(buf, "%d. %s", i + 1, NIVELES[i].nombre);
+            else sprintf(buf, "%d. Bloqueado", i + 1);
+        } else if (pantalla == P_ALBUM) {
+            if (i < save_data.superados) sprintf(buf, "%d. %s", i + 1, RECUERDOS[i]);
+            else sprintf(buf, "%d. Bloqueado", i + 1);
+        } else if (pantalla == P_TIENDA) {
+            if (save_data.comprado[i]) sprintf(buf, "%s (ver)", TIENDA[i]);
+            else sprintf(buf, "%s - %d corazones", TIENDA[i], PRECIOS[i]);
+        }
+        draw_text(270, y + (paso - 28) * 0.5f, 0.58f, fg, buf);
+    }
+
+    const char *pie = aviso[0] ? aviso : "Cruceta: mover  |  X: elegir  |  O: menu";
+    draw_text(220, 505, 0.52f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), pie);
+}
+
+int main(int argc, char *argv[]) {
+    SifInitRpc(0);
+    init_usb_drivers();
+    init_pads();
+
+    gsGlobal = gsKit_init_global();
+    gsFontM = gsKit_init_fontm();
+
+    gsGlobal->Mode = GS_MODE_NTSC;
+    gsGlobal->Interlace = GS_INTERLACED;
+    gsGlobal->Field = GS_FIELD;
+    gsGlobal->Width = 640;
+    gsGlobal->Height = 448;
+    gsGlobal->PSM = GS_PSM_CT24;
+    gsGlobal->PSMZ = GS_PSMZ_16S;
+    gsGlobal->DoubleBuffering = GS_SETTING_ON;
+    gsGlobal->ZBuffering = GS_SETTING_OFF;
+    gsGlobal->PrimAlphaEnable = GS_SETTING_ON;
+
+    dmaKit_init(D_CTRL_RELE_OFF, D_CTRL_MFD_OFF, D_CTRL_STS_UNSPEC,
+                D_CTRL_STD_OFF, D_CTRL_RCYC_8, 1 << DMA_CHANNEL_GIF);
+    dmaKit_chan_init(DMA_CHANNEL_GIF);
+
+    gsKit_init_screen(gsGlobal);
+    gsKit_fontm_upload(gsGlobal, gsFontM);
+    gsKit_mode_switch(gsGlobal, GS_ONESHOT);
+    gsKit_set_primalpha(gsGlobal, GS_SETREG_ALPHA(0, 1, 0, 1, 0), 0);
+
+    // Espera breve para que mass:/ termine de montarse
+    sleep(2);
+    cargar_save();
+    audio_init();
+
+    // Carga permanente de los sprites de Kate y Migue
+    has_kate  = load_tex_static(&tex_kate,  ASSETS_PATH "/personajes/kate_sprites.png");
+    has_migue = load_tex_static(&tex_migue, ASSETS_PATH "/personajes/migue_sprites.png");
+    vram_dynamic_base = gsGlobal->CurrentPointer;
+
+    // Carga inicial de fondo de menu y musica
+    actualizar_recursos_pantalla(P_MENU);
+
+    while (1) {
+        audio_update();
+        read_pads();
+        if (pantalla == P_JUEGO) update_juego();
+        else update_menu();
+
+        gsKit_mode_switch(gsGlobal, GS_ONESHOT);
+        gsKit_queue_reset(gsGlobal->Os_Queue);
+        gsKit_clear(gsGlobal, GS_SETREG_RGBAQ(0x00, 0x00, 0x00, 0x80, 0x00));
+        if (pantalla == P_JUEGO) render_juego();
+        else render_interfaz();
+
+        // Contador de corazones arriba a la izquierda
+        char cbuf[32];
+        sprintf(cbuf, "%d", save_data.corazones);
+        draw_rect(14, 12, 100, 32, GS_SETREG_RGBAQ(0, 0, 0, 0x45, 0));
+        draw_corazon(24, 18, 18, rgb_col(0xFF5D8F, 0x80));
+        draw_text(58, 16, 0.6f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), cbuf);
+
+        gsKit_queue_exec(gsGlobal);
+        gsKit_sync_flip(gsGlobal);
+    }
+    return 0;
+}
