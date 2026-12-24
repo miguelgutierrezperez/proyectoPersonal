@@ -96,11 +96,14 @@ static char wav_buf[8192];
 
 static void audio_init(void) {
     SifLoadModule("rom0:LIBSD", 0, NULL);
-    SifLoadModule("mass:/KATEMIGUE/audsrv.irx", 0, NULL);
-    if (audsrv_init() == 0) {
-        audsrv_set_volume(MAX_VOLUME);
-        audio_ready = 1;
+    int ret = SifLoadModule("mass:/KATEMIGUE/audsrv.irx", 0, NULL);
+    if (ret >= 0) {
+        if (audsrv_init() == 0) {
+            audsrv_set_volume(MAX_VOLUME);
+            audio_ready = 1;
+        }
     }
+}
 }
 
 static void audio_stop(void) {
@@ -983,11 +986,10 @@ static void render_interfaz(void) {
 int main(int argc, char *argv[]) {
     SifInitRpc(0);
     init_pads();
-    audio_init();
-
+    
     // Espera breve para que mass:/ esté listo cuando se lanza desde OPL
-    sleep(1);
-    cargar_save();
+   
+
 
     gsGlobal = gsKit_init_global();
     gsFontM = gsKit_init_fontm();
@@ -1011,6 +1013,10 @@ int main(int argc, char *argv[]) {
     gsKit_fontm_upload(gsGlobal, gsFontM);
     gsKit_mode_switch(gsGlobal, GS_ONESHOT);
     gsKit_set_primalpha(gsGlobal, GS_SETREG_ALPHA(0, 1, 0, 1, 0), 0);
+
+     sleep(1);
+    cargar_save();
+    audio_init();
 
     // Carga permanente de los sprites de Kate y Migue
     has_kate  = load_tex_static(&tex_kate,  ASSETS_PATH "/personajes/kate_sprites.png");
