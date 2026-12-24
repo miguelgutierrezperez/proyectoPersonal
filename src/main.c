@@ -799,11 +799,13 @@ static void draw_corazon(float x, float y, float s, u64 col) {
 }
 
 static void draw_tex_fit(GSTEXTURE *t, float x, float y, float w, float h) {
+    gsGlobal->PrimAlphaEnable = GS_SETTING_OFF;
     u64 neutral = GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0x00);
     gsKit_prim_sprite_texture(gsGlobal, t,
         x * SX, y * SY, 0.0f, 0.0f,
         (x + w) * SX, (y + h) * SY, (float)t->Width, (float)t->Height,
-        1, neutral);
+        0, neutral);
+    gsGlobal->PrimAlphaEnable = GS_SETTING_ON;
 }
 
 static void draw_jugador_sprite(const Jugador *j, float jx) {
