@@ -835,9 +835,9 @@ static void draw_jugador_sprite(const Jugador *j, float jx) {
     float draw_x = jx - (draw_w - 40.0f) * 0.5f;
     float draw_y = j->y - (draw_h - 76.0f);
 
-    gsKit_set_primalpha(gsGlobal, GS_SETREG_ALPHA(0, 1, 0, 1, 0), 0);
-    gsGlobal->Test->ATST = 0x06; // GREATER (antes era 0x04 = EQUAL)
-    gsGlobal->Test->AREF = 0x01; // descarta solo lo 100% transparente
+   gsGlobal->PrimAlphaEnable = GS_SETTING_OFF;
+    gsGlobal->Test->ATST = 0x02; // LESS (invierte la prueba del alfa)
+    gsGlobal->Test->AREF = 0x01;
     gsKit_set_test(gsGlobal, GS_ATEST_ON);
 
     u64 neutral = GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0x00);
@@ -849,6 +849,7 @@ static void draw_jugador_sprite(const Jugador *j, float jx) {
     gsGlobal->Test->ATST = 0x01; // siempre pasar
     gsGlobal->Test->AREF = 0x00;
     gsKit_set_test(gsGlobal, GS_ATEST_OFF);
+    gsGlobal->PrimAlphaEnable = GS_SETTING_ON;
 }
 static void render_juego(void) {
     const InfoNivel *info = &NIVELES[numero];
