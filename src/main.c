@@ -298,28 +298,7 @@ static int load_tex_static(GSTEXTURE *t, const char *path) {
     }
     fclose(f);
 
-    if (gsKit_texture_png(gsGlobal, t, (char *)use_path) != 0) {
-        return 0;
-    }
-
-    // Corrige el canal alfa (fondo = 0x00 transparente, personaje = 0x80 opaco en PS2)
-    if (t->Mem && t->PSM == GS_PSM_CT32) {
-        u32 *px = (u32 *)t->Mem;
-        u32 total = (u32)t->Width * (u32)t->Height;
-        u32 bg_rgb = px[0] & 0x00FFFFFF; // esquina superior izquierda (fondo)
-
-        for (u32 i = 0; i < total; i++) {
-            u32 rgb = px[i] & 0x00FFFFFF;
-            if (rgb == bg_rgb) {
-                px[i] = 0x00000000;       // transparente
-            } else {
-                px[i] = rgb | 0x80000000; // opaco en PS2
-            }
-        }
-        gsKit_texture_upload(gsGlobal, t);
-    }
-
-    return 1;
+    return (gsKit_texture_png(gsGlobal, t, (char *)use_path) == 0);
 }
 
 static void reload_dynamic_textures(const char *bg_path, const char *ver_path) {
