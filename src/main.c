@@ -1082,3 +1082,70 @@ static void render_juego(void) {
         draw_text(nx + 8, j->y - 26, 0.5f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), j->nombre);
     }
 }
+int main(int argc, char *argv[]) {
+    SifInitRpc(0);
+    init_usb_drivers();
+    init_pads();
+
+    gsGlobal = gsKit_init_global();
+    gsFontM = gsKit_init_fontm();
+
+    gsGlobal->Mode = GS_MODE_NTSC;
+    gsGlobal->Interlace = GS_INTERLACED;
+    gsGlobal->Field = GS_FIELD;
+    gsGlobal->Width = 640;
+    gsGlobal->Height = 448;
+    gsGlobal->PSM = GS_PSM_CT24;
+    gsGlobal->PSMZ = GS_PSMZ_16S;
+    gsGlobal->DoubleBuffering = GS_SETTING_ON;
+    gsGlobal->ZBuffering = GS_SETTING_OFF;
+    gsGlobal->PrimAlphaEnable = GS_SETTING_ON;
+
+    dmaKit_init(D_CTRL_RELE_OFF, D_CTRL_MFD_OFF, D_CTRL_STS_UNSPEC,
+                D_CTRL_STD_OFF, D_CTRL_RCYC_8, 1 << DMA_CHANNEL_GIF);
+    dmaKit_chan_init(DMA_CHANNEL_GIF);
+
+    gsKit_init_screen(gsGlobal);
+    gsKit_fontm_upload(gsGlobal, gsFontM);
+    gsKit_mode_switch(gsGlobal, GS_ONESHOT);
+    gsKit_set_primalpha(gsGlobal, GS_SETREG_ALPHA(0, 1, 0, 1, 0), 0);
+
+    // Espera breve para que mass:/ termine de montarse
+    sleep(2);
+    cargar_save();
+    audio_init();
+
+    // Carga permanente de los sprites de Kate y Migue
+    has_kate  = load_tex_static(&tex_kate,  ASSETS_PATH "/personajes/kate_sprites.png");
+    has_migue = load_tex_static(&tex_migue, ASSETS_PATH "/personajes/migue_sprites.png");
+    vram_dynamic_base = gsGlobal->CurrentPointer;
+
+    // Carga inicial de fondo de menu y musica
+    actualizar_recursos_pantalla(P_MENU);
+
+    while (1) {
+        audio_update();
+        read_pads();
+        if (pantalla == P_JUEGO) update_juego();
+        else update_menu();
+
+        gsKit_mode_switch(gsGlobal, GS_ONESHOT);
+        gsKit_queue_reset(gsGlobal->Os_Queue);
+        gsKit_clear(gsGlobal, GS_SETREG_RGBAQ(0x00, 0x00, 0x00, 0x80, 0x00));
+        if (pantalla == P_JUEGO) render_juego();
+        else render_interfaz();
+
+       // Contador de corazones arriba a la izquierda
+        char cbuf[32];
+        sprintf(cbuf, "%d", save_data.corazones);
+        draw_rect(14, 12, 100, 32, GS_SETREG_RGBAQ(0, 0, 0, 0x45, 0));
+        draw_corazon(24, 18, 18, rgb_col(0xFF5D8F, 0x80));
+        draw_text(58, 16, 0.6f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), cbuf);
+
+        gsKit_queue_exec(gsGlobal);
+        gsKit_sync_flip(gsGlobal);
+    }
+    return 0;
+}
+
+
