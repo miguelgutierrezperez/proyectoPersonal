@@ -253,13 +253,23 @@ static void free_tex_mem(GSTEXTURE *t) {
     }
 }
 
+static int dbg_file_ok = -1;
+static int dbg_png_ret = -99;
+
 static int load_tex_static(GSTEXTURE *t, const char *path) {
     memset(t, 0, sizeof(GSTEXTURE));
     t->Filter = GS_FILTER_NEAREST;
-    if (gsKit_texture_png(gsGlobal, t, (char *)path) == 0) {
-        return 1;
+
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        dbg_file_ok = 0;
+        return 0;
     }
-    return 0;
+    fclose(f);
+    dbg_file_ok = 1;
+
+    dbg_png_ret = gsKit_texture_png(gsGlobal, t, (char *)path);
+    return (dbg_png_ret == 0);
 }
 
 static void reload_dynamic_textures(const char *bg_path, const char *ver_path) {
@@ -1041,6 +1051,10 @@ int main(int argc, char *argv[]) {
         draw_rect(14, 12, 100, 32, GS_SETREG_RGBAQ(0, 0, 0, 0x45, 0));
         draw_corazon(24, 18, 18, rgb_col(0xFF5D8F, 0x80));
         draw_text(58, 16, 0.6f, GS_SETREG_RGBAQ(255, 255, 255, 0x80, 0), cbuf);
+        
+        char dbg[64];
+    sprintf(dbg, "USB:%d PNG:%d K:%d M:%d", dbg_file_ok, dbg_png_ret, has_kate, has_migue);
+    draw_text(350, 16, 0.5f, GS_SETREG_RGBAQ(255, 255, 0, 0x80, 0), dbg);
 
         gsKit_sync_flip(gsGlobal);
         gsKit_queue_exec(gsGlobal);
