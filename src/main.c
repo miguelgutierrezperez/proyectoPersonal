@@ -17,6 +17,23 @@
 #include "niveles.h"
 #include "personalizar.h"
 
+extern unsigned char usbd_irx[];
+extern unsigned int size_usbd_irx;
+extern unsigned char bdm_irx[];
+extern unsigned int size_bdm_irx;
+extern unsigned char bdmfs_fatfs_irx[];
+extern unsigned int size_bdmfs_fatfs_irx;
+extern unsigned char usbmass_bd_irx[];
+extern unsigned int size_usbmass_bd_irx;
+
+static void init_usb_drivers(void) {
+    int ret = 0;
+    SifExecModuleBuffer(usbd_irx, size_usbd_irx, 0, NULL, &ret);
+    SifExecModuleBuffer(bdm_irx, size_bdm_irx, 0, NULL, &ret);
+    SifExecModuleBuffer(bdmfs_fatfs_irx, size_bdmfs_fatfs_irx, 0, NULL, &ret);
+    SifExecModuleBuffer(usbmass_bd_irx, size_usbmass_bd_irx, 0, NULL, &ret);
+}
+
 #define BASE_W 960.0f
 #define BASE_H 540.0f
 #define SCR_W  640.0f
@@ -1035,7 +1052,8 @@ int main(int argc, char *argv[]) {
     gsKit_mode_switch(gsGlobal, GS_ONESHOT);
     gsKit_set_primalpha(gsGlobal, GS_SETREG_ALPHA(0, 1, 0, 1, 0), 0);
 
-     sleep(1);
+    init_usb_drivers();
+    sleep(2);
     cargar_save();
     audio_init();
 
