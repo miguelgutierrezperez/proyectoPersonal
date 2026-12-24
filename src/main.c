@@ -27,6 +27,8 @@ extern unsigned char bdmfs_fatfs_irx[];
 extern unsigned int size_bdmfs_fatfs_irx;
 extern unsigned char usbmass_bd_irx[];
 extern unsigned int size_usbmass_bd_irx;
+extern unsigned char audsrv_irx[];
+extern unsigned int size_audsrv_irx;
 
 static void init_usb_drivers(void) {
     int ret = 0;
@@ -139,10 +141,8 @@ static char audio_dbg[96] = "";
 
 static void audio_init(void) {
     SifLoadModule("rom0:LIBSD", 0, NULL);
-    int ret = SifLoadModule("mass:/KATEMIGUE/audsrv.irx", 0, NULL);
-    if (ret < 0) {
-        ret = SifLoadModule("mass0:/KATEMIGUE/audsrv.irx", 0, NULL);
-    }
+    int ret = 0;
+    SifExecModuleBuffer(audsrv_irx, size_audsrv_irx, 0, NULL, &ret);
     if (ret >= 0) {
         if (audsrv_init() == 0) {
             audsrv_set_volume(MAX_VOLUME);
