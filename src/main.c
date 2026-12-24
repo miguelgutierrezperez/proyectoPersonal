@@ -298,7 +298,28 @@ static int load_tex_static(GSTEXTURE *t, const char *path) {
     }
     fclose(f);
 
-    return (gsKit_texture_png(gsGlobal, t, (char *)use_path) == 0);
+    if (gsKit_texture_png(gsGlobal, t, (char *)use_path) != 0) {
+        return 0;
+    }
+
+    // Corrige el canal alfa (fondo = 0x00 transparente, personaje = 0x80 opaco en PS2)
+    if (t->Mem && t->PSM == GS_PSM_CT32) {
+        u32 *px = (u32 *)t->Mem;
+        u32 total = (u32)t->Width * (u32)t->Height;
+        u32 bg_rgb = px[0] & 0x00FFFFFF; // esquina superior izquierda (fondo)
+
+        for (u32 i = 0; i < total; i++) {
+            u32 rgb = px[i] & 0x00FFFFFF;
+            if (rgb == bg_rgb) {
+                px[i] = 0x00000000;       // transparente
+            } else {
+                px[i] = rgb | 0x80000000; // opaco en PS2
+            }
+        }
+        gsKit_texture_upload(gsGlobal, t);
+    }
+
+    return 1;
 }
 
 static void reload_dynamic_textures(const char *bg_path, const char *ver_path) {
@@ -309,7 +330,31 @@ static void reload_dynamic_textures(const char *bg_path, const char *ver_path) {
     // Reinicia el puntero dinámico de VRAM para no desbordar los 4 MB de la PS2
     if (vram_dynamic_base > 0) {
         gsGlobal->CurrentPointer = vram_dynamic_base;
+    }
+    free_tex_mem(&tex_bg);
+    free_tex_mem(&tex_ver);
+    has_bg = 0;
+    has_ver = 0;
+    loaded_bg_path[0] = '\0';
+    loaded_ver_path[0] = '\0';
 
+    if (bg_path) {
+        memset(&tex_bg, 0, sizeof(GSTEXTURE));
+        tex_bg.Filter = GS_FILTER_LINEAR;
+        if (gsKit_texture_png(gsGlobal, &tex_bg, (char *)bg_path) == 0) {
+            has_bg = 1;
+            strncpy(loaded_bg_path, bg_path, sizeof(loaded_bg_path) - 1);
+        }
+    }
+    if (ver_path) {
+        memset(&tex_ver, 0, sizeof(GSTEXTURE));
+        tex_ver.Filter = GS_FILTER_LINEAR;
+        if (gsKit_texture_png(gsGlobal, &tex_ver, (char *)ver_path) == 0) {
+            has_ver = 1;
+            strncpy(loaded_ver_path, ver_path, sizeof(loaded_ver_path) - 1);
+        }
+    }
+}
         if (gsKit_texture_png(gsGlobal, t, (char *)use_path) != 0) {
         return 0;
     }
