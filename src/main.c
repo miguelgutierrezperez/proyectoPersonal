@@ -835,8 +835,8 @@ static void draw_jugador_sprite(const Jugador *j, float jx) {
     float draw_x = jx - (draw_w - 40.0f) * 0.5f;
     float draw_y = j->y - (draw_h - 76.0f);
 
-   gsGlobal->PrimAlphaEnable = GS_SETTING_OFF;
-    gsKit_set_test(gsGlobal, GS_ATEST_OFF);
+   gsGlobal->PrimAlphaEnable = GS_SETTING_ON;
+    gsKit_set_test(gsGlobal, GS_ATEST_ON);
 
     u64 neutral = GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0x00);
     gsKit_prim_sprite_texture(gsGlobal, t,
@@ -844,7 +844,7 @@ static void draw_jugador_sprite(const Jugador *j, float jx) {
         (draw_x + draw_w) * SX, (draw_y + draw_h) * SY, u2, (float)t->Height,
         1, neutral);
 
-    gsGlobal->PrimAlphaEnable = GS_SETTING_ON;
+    gsKit_set_test(gsGlobal, GS_ATEST_OFF);
 }
 static void render_juego(void) {
     const InfoNivel *info = &NIVELES[numero];
