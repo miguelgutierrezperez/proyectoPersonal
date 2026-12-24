@@ -1095,28 +1095,7 @@ int main(int argc, char *argv[]) {
     actualizar_recursos_pantalla(P_MENU);
 
     while (1) {
-        static void audio_update(void) {
-    if (!audio_ready || !wav_file) return;
-    int avail = audsrv_available();
-    while (avail >= 4096) {
-        int to_read = (avail > (int)sizeof(wav_buf)) ? (int)sizeof(wav_buf) : 4096;
-        size_t n = fread(wav_buf, 1, to_read, wav_file);
-        if (n == 0) {
-            fseek(wav_file, wav_data_offset, SEEK_SET);
-            n = fread(wav_buf, 1, to_read, wav_file);
-        }
-        if (n > 0) {
-            // Alinear a 4 bytes (muestra stereo 16-bit) para evitar ruido
-            n &= ~3;
-            if (n > 0) {
-                audsrv_play_audio(wav_buf, (int)n);
-            }
-            avail -= (int)n;
-        } else {
-            break;
-        }
-    }
-}
+        audio_update();
         read_pads();
         if (pantalla == P_JUEGO) update_juego();
         else update_menu();
