@@ -60,8 +60,24 @@ static void init_usb_drivers(void) {
 
 #define SAVE_PATH   "mass:/KATEMIGUE/save.dat"
 #define ASSETS_PATH "mass:/KATEMIGUE/recursos"
-#define MUSIC_MENU  ASSETS_PATH "/musica/amor.wav"
-#define MUSIC_GAME  ASSETS_PATH "/musica/luna.wav"
+#define MUSIC_MENU   ASSETS_PATH "/musica/labios_rotos.wav"
+#define MUSIC_TIENDA ASSETS_PATH "/musica/starboy.wav"
+#define MUSIC_ALBUM  ASSETS_PATH "/musica/la_cinta_rosa.wav"
+
+static const char *MUSIC_NIVELES[] = {
+    ASSETS_PATH "/musica/die_for_you.wav",          // Nivel 1
+    ASSETS_PATH "/musica/amor.wav",                 // Nivel 2
+    ASSETS_PATH "/musica/una_y_otra_vez.wav",       // Nivel 3
+    ASSETS_PATH "/musica/mia.wav",                  // Nivel 4
+    ASSETS_PATH "/musica/donde_nadie_pueda_ir.wav", // Nivel 5
+    ASSETS_PATH "/musica/luna.wav",                 // Nivel 6
+    ASSETS_PATH "/musica/afuera_del_planeta.wav",   // Nivel 7
+    ASSETS_PATH "/musica/labios_rotos.wav",         // Nivel 8
+    ASSETS_PATH "/musica/solo_tu.wav",              // Nivel 9
+    ASSETS_PATH "/musica/die_for_you.wav",          // Nivel 10
+    ASSETS_PATH "/musica/la_cinta_rosa.wav"         // Nivel 11
+};
+#define NUM_MUSIC_NIVELES (int)(sizeof(MUSIC_NIVELES) / sizeof(MUSIC_NIVELES[0]))
 
 typedef enum {
     P_MENU,
@@ -123,6 +139,9 @@ static char wav_buf[8192];
 static void audio_init(void) {
     SifLoadModule("rom0:LIBSD", 0, NULL);
     int ret = SifLoadModule("mass:/KATEMIGUE/audsrv.irx", 0, NULL);
+    if (ret < 0) {
+        ret = SifLoadModule("mass0:/KATEMIGUE/audsrv.irx", 0, NULL);
+    }
     if (ret >= 0) {
         if (audsrv_init() == 0) {
             audsrv_set_volume(MAX_VOLUME);
@@ -144,7 +163,12 @@ static void audio_play_wav(const char *path) {
     if (strcmp(current_track, path) == 0 && wav_file != NULL) return;
 
     audio_stop();
-    FILE *f = fopen(path, "rb");
+   FILE *f = fopen(path, "rb");
+    if (!f && strncmp(path, "mass:/", 6) == 0) {
+        char alt_path[256];
+        snprintf(alt_path, sizeof(alt_path), "mass0:/%s", path + 6);
+        f = fopen(alt_path, "rb");
+    }
     if (!f) return;
 
     unsigned char hdr[44];
@@ -534,18 +558,21 @@ static void mover_jugador(Jugador *j, int dir, int quiere_saltar) {
 
 static void actualizar_recursos_pantalla(Pantalla p) {
     if (p == P_JUEGO) {
-        audio_play_wav(MUSIC_GAME);
+        audio_play_wav(MUSIC_NIVELES[numero % NUM_MUSIC_NIVELES]);
         return;
     }
-    audio_play_wav(MUSIC_MENU);
-    if (p == P_MENU || p == P_PERSONAJE) {
-        reload_dynamic_textures(ASSETS_PATH "/fondo_menu.png", NULL);
-    } else if (p == P_MAPA) {
-        reload_dynamic_textures(ASSETS_PATH "/fondo_niveles.png", NULL);
-    } else if (p == P_TIENDA) {
+    if (p == P_TIENDA) {
+        audio_play_wav(MUSIC_TIENDA);
         reload_dynamic_textures(ASSETS_PATH "/fondo_tienda.png", NULL);
     } else if (p == P_ALBUM) {
+        audio_play_wav(MUSIC_ALBUM);
         reload_dynamic_textures(ASSETS_PATH "/fondo_album.png", NULL);
+    } else if (p == P_MENU || p == P_PERSONAJE) {
+        audio_play_wav(MUSIC_MENU);
+        reload_dynamic_textures(ASSETS_PATH "/fondo_menu.png", NULL);
+    } else if (p == P_MAPA) {
+        audio_play_wav(MUSIC_MENU);
+        reload_dynamic_textures(ASSETS_PATH "/fondo_niveles.png", NULL);
     } else if (p == P_VER) {
         reload_dynamic_textures(NULL, ver_img_path[0] ? ver_img_path : NULL);
     }
@@ -835,8 +862,8 @@ static void draw_jugador_sprite(const Jugador *j, float jx) {
     float draw_x = jx - (draw_w - 40.0f) * 0.5f;
     float draw_y = j->y - (draw_h - 76.0f);
 
-   gsGlobal->PrimAlphaEnable = GS_SETTING_ON;
-    gsKit_set_test(gsGlobal, GS_ATEST_ON);
+   gsGlobal->PrimAlphaEnable = GS_SETTING_OFF;
+    gsKit_set_test(gsGlobal, GS_ATEST_OFF);
 
     u64 neutral = GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0x00);
     gsKit_prim_sprite_texture(gsGlobal, t,
@@ -844,7 +871,7 @@ static void draw_jugador_sprite(const Jugador *j, float jx) {
         (draw_x + draw_w) * SX, (draw_y + draw_h) * SY, u2, (float)t->Height,
         1, neutral);
 
-    gsKit_set_test(gsGlobal, GS_ATEST_OFF);
+    gsGlobal->PrimAlphaEnable = GS_SETTING_ON;
 }
 static void render_juego(void) {
     const InfoNivel *info = &NIVELES[numero];
